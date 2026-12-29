@@ -15,7 +15,7 @@ import { toDay } from '@/lib/days';
 import type { Data } from '@/lib/db';
 import { getHealthShortcut } from '@/lib/health-shortcut';
 import { useStore } from '@/lib/store';
-import { colors } from '@/theme';
+import { colors, type } from '@/theme';
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 const countDays = ({ checks, steps, health }: Pick<Data, 'checks'> & Partial<Data>) => {
@@ -76,12 +76,16 @@ export default function Settings() {
     });
 
   return (
-    <Screen title="Settings">
+    <Screen>
+      <Text accessibilityRole="header" style={[type.hero, styles.hero]}>
+        Settings
+      </Text>
+
       <StepGoalCard goal={data.stepGoal} onChange={changeGoal} />
 
       <GlassCard style={styles.card}>
-        <Text style={styles.title}>Backup</Text>
-        <Text style={styles.body}>
+        <Text style={type.title}>Backup</Text>
+        <Text style={type.body}>
           {countDays(data)} saved, only on this iPhone. Deleting the app deletes them, so save a backup to the Files app
           now and then.
         </Text>
@@ -90,8 +94,8 @@ export default function Settings() {
       </GlassCard>
 
       <GlassCard style={styles.card}>
-        <Text style={styles.title}>Apple Health</Text>
-        <Text style={styles.body}>
+        <Text style={type.title}>Apple Health</Text>
+        <Text style={type.body}>
           A small Apple Shortcut reads steps, distance, calories, sleep and weight from Health and gives them to this
           app. Add it once, then use Sync Health on the Today screen.
         </Text>
@@ -109,7 +113,6 @@ export default function Settings() {
 
 const styles = StyleSheet.create({
   card: { gap: 12 },
-  title: { color: colors.text, fontSize: 20, fontWeight: '700' },
-  body: { color: colors.muted, fontSize: 16, lineHeight: 22 },
+  hero: { marginTop: 12 },
   version: { color: colors.muted, fontSize: 14, textAlign: 'center' },
 });

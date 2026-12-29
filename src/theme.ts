@@ -1,28 +1,26 @@
-import type { ItemId } from '@/lib/checklist';
-
+// Two colours: black and green. The bright green is only for what matters: done, now, and the main button.
 export const colors = {
   background: '#000000',
-  volt: '#D2FF1F',
-  gold: '#FFC83D',
+  green: '#3DF070',
+  greenDark: '#0E8F3B',
   text: '#FFFFFF',
-  muted: '#B8B8C2',
-  line: 'rgba(255,255,255,0.14)',
+  muted: '#B4C2B8',
+  line: 'rgba(210,255,225,0.16)',
+  empty: 'rgba(210,255,225,0.18)',
+  paper: '#E4ECE3',
+  ink: '#0A140D',
+  inkMuted: '#4C5A50',
   error: '#FF8A80',
 };
 
-// Every item keeps its own colour everywhere in the app.
-export const itemColors: Record<ItemId, string> = {
-  workout: '#FF4B3E',
-  steps: '#D2FF1F',
-  water: '#22C8FF',
-  protein: '#FF3D9A',
-  meals: '#FF9F1C',
-  stretching: '#1FE6A8',
-  sleep: '#9B7BFF',
-};
+export const GAP = 24;
 
-// A soft version of a #RRGGBB colour, for backgrounds.
-export const soft = (color: string, strength = 0.18) =>
-  `${color}${Math.round(strength * 255)
-    .toString(16)
-    .padStart(2, '0')}`;
+// The same few text styles on every screen.
+export const type = {
+  hero: { color: colors.text, fontSize: 38, lineHeight: 44, fontWeight: '300', letterSpacing: -1.2 },
+  heroStrong: { fontWeight: '600' },
+  title: { color: colors.text, fontSize: 19, fontWeight: '600', letterSpacing: -0.3 },
+  number: { color: colors.text, fontSize: 28, fontWeight: '300', letterSpacing: -0.8, fontVariant: ['tabular-nums'] },
+  body: { color: colors.muted, fontSize: 16, lineHeight: 22 },
+  small: { color: colors.muted, fontSize: 14 },
+} as const;

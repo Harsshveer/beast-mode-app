@@ -67,28 +67,34 @@ export function Pulse({ on, children }: { on: boolean; children: ReactNode }) {
   return <Animated.View style={style}>{children}</Animated.View>;
 }
 
-type CountProps = Omit<TextProps, 'children'> & { value: number; format?: (value: number) => string };
-
-// Runs up or down to a new number. A screen reader always hears the real one.
-export function CountUp({ value, format = String, ...props }: CountProps) {
+// Runs to a new number instead of jumping to it.
+export function useRunning(value: number, from = 0): number {
   const still = useReducedMotion();
-  const [shown, setShown] = useState(still ? value : 0);
-  const from = useRef(shown);
+  const [shown, setShown] = useState(still ? value : from);
+  const last = useRef(shown);
   useEffect(() => {
     if (still) {
       setShown(value);
       return;
     }
-    const start = from.current;
+    const start = last.current;
     const began = Date.now();
     let frame = requestAnimationFrame(function step() {
-      const part = Math.min((Date.now() - began) / 700, 1);
-      from.current = start + (value - start) * (1 - (1 - part) ** 3);
-      setShown(from.current);
+      const part = Math.min((Date.now() - began) / 900, 1);
+      last.current = start + (value - start) * (1 - (1 - part) ** 3);
+      setShown(last.current);
       if (part < 1) frame = requestAnimationFrame(step);
     });
     return () => cancelAnimationFrame(frame);
   }, [value, still]);
+  return shown;
+}
+
+type CountProps = Omit<TextProps, 'children'> & { value: number; format?: (value: number) => string };
+
+// A screen reader always hears the real number, not the running one.
+export function CountUp({ value, format = String, ...props }: CountProps) {
+  const shown = useRunning(value);
   return (
     <Text {...props} accessibilityLabel={format(value)}>
       {format(Math.round(shown))}

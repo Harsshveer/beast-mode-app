@@ -4,20 +4,20 @@ import Animated, { useAnimatedProps, useSharedValue, withDelay, withSpring } fro
 import Svg, { Circle } from 'react-native-svg';
 
 import { ITEM_IDS, type ItemId } from '@/lib/checklist';
-import { itemColors, soft } from '@/theme';
+import { colors } from '@/theme';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 const GAP = 0.018;
 
 type Props = { done: ItemId[]; size: number; width: number; children?: ReactNode };
 
-// One piece of the ring for each item, in that item's colour.
+// One piece of the ring for each item.
 export function ItemRing({ done, size, width, children }: Props) {
   return (
     <View style={{ width: size, height: size }}>
       <Svg width={size} height={size} style={styles.fromTop}>
         {ITEM_IDS.map((item, index) => (
-          <Piece key={item} color={itemColors[item]} on={done.includes(item)} index={index} size={size} width={width} />
+          <Piece key={item} on={done.includes(item)} index={index} size={size} width={width} />
         ))}
       </Svg>
       <View style={styles.middle}>{children}</View>
@@ -25,9 +25,9 @@ export function ItemRing({ done, size, width, children }: Props) {
   );
 }
 
-type PieceProps = { color: string; on: boolean; index: number; size: number; width: number };
+type PieceProps = { on: boolean; index: number; size: number; width: number };
 
-function Piece({ color, on, index, size, width }: PieceProps) {
+function Piece({ on, index, size, width }: PieceProps) {
   const radius = (size - width) / 2;
   const around = 2 * Math.PI * radius;
   const start = (index / ITEM_IDS.length + GAP / 2) * around;
@@ -47,8 +47,8 @@ function Piece({ color, on, index, size, width }: PieceProps) {
   const circle = { cx: size / 2, cy: size / 2, r: radius, strokeWidth: width, fill: 'none', strokeDashoffset: -start };
   return (
     <>
-      <Circle {...circle} stroke={soft(color, 0.22)} strokeDasharray={[length, around]} />
-      <AnimatedCircle {...circle} stroke={color} animatedProps={animatedProps} />
+      <Circle {...circle} stroke={colors.empty} strokeDasharray={[length, around]} />
+      <AnimatedCircle {...circle} stroke={colors.green} animatedProps={animatedProps} />
     </>
   );
 }

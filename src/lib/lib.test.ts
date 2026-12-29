@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { makeBackup, readBackup } from './backup.ts';
 import { currentStreak, dayCounts, doneItems, ITEM_IDS, ITEMS_NEEDED, type Checks, type ItemId } from './checklist.ts';
 import { addDays, isDay, toDay } from './days.ts';
+import { average, didText, lastDays, lastWeeks, monthOf, progressGrid } from './history.ts';
 import { isHealthUrl, readHealthUrl } from './health.ts';
 import { dayRange, readableDays } from './steps.ts';
 
@@ -165,4 +166,45 @@ test('other links are not Health links', () => {
   assert.ok(isHealthUrl(link()));
   assert.equal(isHealthUrl('beastmode://settings'), false);
   assert.deepEqual(readHealthUrl(link()), { steps: [], health: [] });
+});
+
+const DATA = {
+  checks: {
+    '2026-12-28': ['workout', 'water', 'protein', 'meals', 'stretching', 'sleep'],
+    '2026-12-30': ['water'],
+  } as Checks,
+  steps: {
+    '2026-12-28': { steps: 4000, meters: 2500, goal: 8000 },
+    '2026-12-30': { steps: 9000, meters: 6500, goal: 8000 },
+  },
+  stepGoal: 8000,
+  health: { '2026-12-30': { sleepHours: 6 } },
+};
+
+test('progress never counts days before the first saved day', () => {
+  const grid = progressGrid(DATA, lastDays('2026-12-30'));
+  const row = (item: ItemId) => grid[ITEM_IDS.indexOf(item)];
+  assert.deepEqual(row('steps'), [null, null, null, null, 0.5, 0, 1]);
+  assert.deepEqual(row('sleep').slice(4), [1, 0, 0.75]);
+  assert.equal(average(row('water')), 2 / 3);
+  const weeks = progressGrid(DATA, lastWeeks('2026-12-30'));
+  assert.deepEqual(weeks[ITEM_IDS.indexOf('water')], [null, null, null, null, null, null, 2 / 3]);
+  const empty = { checks: {}, steps: {}, stepGoal: 8000, health: {} };
+  assert.equal(average(progressGrid(empty, lastDays('2026-12-30')).flat()), null);
+});
+
+test('the month starts on Monday and counts only tracked days', () => {
+  const month = monthOf(DATA, '2026-12-05', '2026-12-30');
+  assert.equal(month.cells.indexOf('2026-12-01'), 1);
+  assert.equal(month.cells.length, 32);
+  assert.deepEqual([month.counted, month.tracked, month.km], [1, 3, 9]);
+  assert.equal(monthOf(DATA, '2026-11-30', '2026-12-30').tracked, 0);
+});
+
+test('done is shown with real numbers where they exist', () => {
+  const did = (day: string, item: ItemId) => didText(DATA, day, item);
+  assert.equal(did('2026-12-30', 'steps'), '9,000 of 8,000 steps');
+  assert.equal(did('2026-12-30', 'sleep'), 'Slept 6h 0m');
+  assert.deepEqual([did('2026-12-28', 'sleep'), did('2026-12-29', 'sleep')], ['Done', 'Not done']);
+  assert.equal(did('2026-12-27', 'workout'), 'Rested');
 });

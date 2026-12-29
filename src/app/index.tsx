@@ -1,132 +1,163 @@
-import * as Haptics from 'expo-haptics';
 import { SymbolView } from 'expo-symbols';
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Alert, StyleSheet, Text, View } from 'react-native';
+import { Linking, StyleSheet, Text, View } from 'react-native';
 
 import { ChecklistRow } from '@/components/checklist-row';
 import { Confetti } from '@/components/confetti';
+import { Dots } from '@/components/dots';
+import { Gauge } from '@/components/gauge';
 import { GlassCard } from '@/components/glass-card';
 import { HealthCard } from '@/components/health-card';
 import { ItemRing } from '@/components/item-ring';
 import { MainButton } from '@/components/main-button';
-import { CountUp, Pulse, Rise } from '@/components/motion';
+import { Pulse, Rise, Squish } from '@/components/motion';
 import { Screen } from '@/components/screen';
-import { StepsCard } from '@/components/steps-card';
-import { WeekStrip } from '@/components/week-strip';
-import { currentStreak, doneItems, isRestItem, ITEM_IDS, ITEMS_NEEDED, type ItemId } from '@/lib/checklist';
+import { StatTile } from '@/components/stat-tile';
+import { WeekCard } from '@/components/week-card';
+import { currentStreak, doneItems, ITEM_IDS, ITEMS_NEEDED } from '@/lib/checklist';
 import { toDate } from '@/lib/days';
-import { sleptEnough } from '@/lib/health';
+import { hoursText, SLEEP_GOAL_HOURS } from '@/lib/health';
 import { syncHealth } from '@/lib/health-shortcut';
-import { reachedStepGoal } from '@/lib/steps';
 import { useStore, useToday } from '@/lib/store';
 import { useHealthLinks } from '@/lib/use-health-links';
 import { useStepCounter } from '@/lib/use-step-counter';
-import { colors, itemColors } from '@/theme';
+import { useTick } from '@/lib/use-tick';
+import { colors, GAP, type } from '@/theme';
 
 const longDate = (day: string) =>
   toDate(day).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+const withCommas = (value: number) => value.toLocaleString('en-IN');
+
+function greeting(hour = new Date().getHours()) {
+  if (hour < 5) return 'Late night.';
+  if (hour < 12) return 'Good morning.';
+  return hour < 17 ? 'Good afternoon.' : 'Good evening.';
+}
 
 export default function Today() {
-  const { data, setCheck, addSteps, addHealth } = useStore();
+  const { data, addSteps, addHealth } = useStore();
   const { checks, steps, stepGoal, health } = data;
+  const { autoTick, toggle } = useTick();
+  const router = useRouter();
   const today = useToday();
   const counter = useStepCounter(today, addSteps);
   useHealthLinks(addHealth);
-  const [burst, setBurst] = useState(0);
   const [pastDay, setPastDay] = useState<string | null>(null);
   const day = pastDay ?? today;
 
   const done = doneItems(checks, day);
   const left = ITEMS_NEEDED - done.length;
   const streak = currentStreak(checks, today);
+  const sleep = health[day]?.sleepHours;
 
-  const autoTick = (item: ItemId) => {
-    if (item === 'steps' && reachedStepGoal(steps[day])) return 'Goal reached, ticked by your iPhone';
-    if (item === 'sleep' && sleptEnough(health[day])) return '8 hours reached, ticked from Apple Health';
-  };
-
-  const toggle = (item: ItemId) => {
-    const ticking = !done.includes(item);
-    try {
-      setCheck(day, item, ticking);
-    } catch (error) {
-      Alert.alert('Could not save', String(error));
-      return;
-    }
-    if (ticking && left === 1) {
-      setBurst((count) => count + 1);
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    } else Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-  };
+  const walked = steps[day];
+  // Never shows 0 for a day that was not measured.
+  const count = walked?.steps ?? (!pastDay && counter.access === 'on' && !counter.error ? 0 : null);
+  const goal = walked?.goal ?? stepGoal;
+  const distance = walked?.meters != null ? `  ·  ${(walked.meters / 1000).toFixed(1)} km` : '';
 
   return (
-    <Screen title="Beast Mode" subtitle={longDate(today)}>
-      <Rise order={0}>
-        <Confetti burst={burst} />
-        <GlassCard style={styles.hero}>
-          <ItemRing done={done} size={136} width={16}>
-            <Text maxFontSizeMultiplier={1.2} style={styles.count}>
-              {done.length}
-              <Text style={styles.total}>/{ITEM_IDS.length}</Text>
-            </Text>
-          </ItemRing>
-          <View style={styles.heroWords}>
-            <View style={styles.streak}>
-              <Pulse on={streak > 0}>
-                <SymbolView name="flame.fill" size={32} tintColor={streak > 0 ? itemColors.meals : colors.muted} />
-              </Pulse>
-              <CountUp value={streak} style={styles.streakCount} />
-            </View>
-            <Text style={styles.streakLabel}>day streak</Text>
-            <Text style={styles.message}>
-              {left > 0 ? `${left} more and this day counts` : 'This day counts. Well done!'}
-            </Text>
-          </View>
+    <Screen>
+      <View style={styles.pills}>
+        <View style={styles.pill}>
+          <Text style={styles.pillText}>{longDate(today)}</Text>
+        </View>
+        <View accessible accessibilityLabel={`${streak} day streak`} style={styles.pill}>
+          <Pulse on={streak > 0}>
+            <SymbolView name="flame.fill" size={18} tintColor={streak > 0 ? colors.green : colors.muted} />
+          </Pulse>
+          <Text style={styles.pillText}>{streak}</Text>
+        </View>
+      </View>
+
+      <Text accessibilityRole="header" style={type.hero}>
+        {pastDay ? `${longDate(pastDay)}.` : greeting()}
+        {'\n'}
+        <Text style={type.heroStrong}>{left > 0 ? `${left} more and it counts.` : 'This day counts.'}</Text>
+      </Text>
+
+      <Squish
+        accessibilityRole="button"
+        accessibilityHint="Opens your progress"
+        onPress={() => router.navigate('/progress')}
+      >
+        <Gauge
+          label="Steps"
+          value={count ?? 0}
+          goal={goal}
+          format={count === null ? () => '–' : withCommas}
+          note={
+            count === null ? 'Not counted' : `${Math.round((count / goal) * 100)}% of ${withCommas(goal)}${distance}`
+          }
+        />
+      </Squish>
+
+      {counter.access === 'ask' && (
+        <GlassCard style={styles.card}>
+          <Text style={type.body}>Your iPhone already counts your steps. Allow Beast Mode to read them.</Text>
+          <MainButton label="Count my steps" onPress={counter.ask} />
         </GlassCard>
+      )}
+      {counter.access === 'blocked' && (
+        <GlassCard style={styles.card}>
+          <Text style={type.body}>
+            Step counting is off. In the iPhone's Settings, turn on Motion & Fitness for Beast Mode.
+          </Text>
+          <MainButton label="Open Settings" outline onPress={() => Linking.openSettings()} />
+        </GlassCard>
+      )}
+      {counter.access === 'unavailable' && <Text style={type.body}>This phone cannot count steps.</Text>}
+      {counter.error && <Text style={styles.error}>Could not read the steps: {counter.error}</Text>}
+
+      <Rise order={0}>
+        <Confetti day={day} on={left <= 0} />
+        <View style={styles.tiles}>
+          <StatTile label="Checklist" value={`${done.length}/${ITEM_IDS.length}`} note={`${ITEMS_NEEDED} needed`}>
+            <ItemRing done={done} size={56} width={8} />
+          </StatTile>
+          <StatTile label="Sleep" value={sleep ? hoursText(sleep) : '–'} note={`Goal ${SLEEP_GOAL_HOURS}h`}>
+            <Dots
+              filled={Math.floor(sleep ?? 0)}
+              columns={2}
+              rows={SLEEP_GOAL_HOURS / 2}
+              size={10}
+              color={colors.green}
+              empty={colors.empty}
+            />
+          </StatTile>
+        </View>
       </Rise>
 
       <Rise order={1}>
-        <GlassCard style={styles.week}>
-          <WeekStrip
-            checks={checks}
-            today={today}
-            selected={day}
-            onSelect={(next) => setPastDay(next === today ? null : next)}
-          />
-        </GlassCard>
-      </Rise>
-
-      <Rise order={2}>
-        <StepsCard
-          entry={steps[day]}
-          goal={stepGoal}
-          isToday={day === today}
-          access={counter.access}
-          error={counter.error}
-          onAsk={counter.ask}
+        <WeekCard
+          checks={checks}
+          today={today}
+          selected={day}
+          onSelect={(next) => setPastDay(next === today ? null : next)}
         />
       </Rise>
 
-      <Rise order={3}>
-        <GlassCard style={styles.list}>
-          <Text accessibilityRole="header" style={styles.listTitle}>
-            {pastDay ? longDate(pastDay) : "Today's checklist"}
+      <Rise order={2}>
+        <GlassCard>
+          <Text accessibilityRole="header" style={[type.title, styles.listTitle]}>
+            {pastDay ? longDate(pastDay) : 'Today'}
           </Text>
           {ITEM_IDS.map((item) => (
             <ChecklistRow
               key={item}
+              day={day}
               item={item}
               done={done.includes(item)}
-              rest={isRestItem(day, item)}
-              auto={autoTick(item)}
-              onToggle={() => toggle(item)}
+              auto={autoTick(day, item)}
+              onToggle={() => toggle(day, item)}
             />
           ))}
           {pastDay && <MainButton label="Back to today" outline onPress={() => setPastDay(null)} />}
         </GlassCard>
       </Rise>
 
-      <Rise order={4}>
+      <Rise order={3}>
         <HealthCard entry={health[day]} onSync={syncHealth} />
       </Rise>
     </Screen>
@@ -134,21 +165,19 @@ export default function Today() {
 }
 
 const styles = StyleSheet.create({
-  hero: { flexDirection: 'row', alignItems: 'center', gap: 20 },
-  count: { color: colors.text, fontSize: 42, fontWeight: '900', fontStyle: 'italic', fontVariant: ['tabular-nums'] },
-  total: { color: colors.muted, fontSize: 22, fontWeight: '700' },
-  heroWords: { flex: 1 },
-  streak: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  streakCount: {
-    color: colors.text,
-    fontSize: 42,
-    fontWeight: '900',
-    fontStyle: 'italic',
-    fontVariant: ['tabular-nums'],
+  pills: { flexDirection: 'row', justifyContent: 'space-between' },
+  pill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 36,
+    paddingHorizontal: 14,
+    borderRadius: 18,
+    backgroundColor: 'rgba(0,20,9,0.55)',
   },
-  streakLabel: { color: itemColors.meals, fontSize: 18, fontWeight: '700' },
-  message: { color: colors.muted, fontSize: 16, lineHeight: 21, marginTop: 6 },
-  week: { paddingHorizontal: 8, paddingVertical: 10 },
-  list: { paddingVertical: 16 },
-  listTitle: { color: colors.text, fontSize: 22, fontWeight: '800', marginBottom: 4 },
+  pillText: { color: colors.text, fontSize: 15, fontWeight: '500', fontVariant: ['tabular-nums'] },
+  card: { gap: 14 },
+  tiles: { flexDirection: 'row', gap: GAP / 2 },
+  listTitle: { marginBottom: 6 },
+  error: { color: colors.error, fontSize: 15 },
 });

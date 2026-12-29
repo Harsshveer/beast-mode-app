@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, {
   Easing,
@@ -8,9 +8,9 @@ import Animated, {
   type SharedValue,
 } from 'react-native-reanimated';
 
-import { colors, itemColors } from '@/theme';
+import { colors } from '@/theme';
 
-const PALETTE = [...Object.values(itemColors), colors.gold];
+const PALETTE = [colors.green, colors.greenDark, colors.paper, '#8DFFB0'];
 const PIECES = Array.from({ length: 42 }, (_, i) => {
   const angle = (i * 137.5 * Math.PI) / 180;
   const speed = 110 + ((i * 53) % 130);
@@ -22,14 +22,17 @@ const PIECES = Array.from({ length: 42 }, (_, i) => {
   };
 });
 
-// One burst each time `burst` goes up. It only decorates, so it never takes touches.
-export function Confetti({ burst }: { burst: number }) {
+// One burst when the day starts to count. It only decorates, so it never takes touches.
+export function Confetti({ day, on }: { day: string; on: boolean }) {
   const progress = useSharedValue(1);
+  const before = useRef({ day, on });
   useEffect(() => {
-    if (burst === 0) return;
-    progress.set(0);
-    progress.set(withTiming(1, { duration: 1500, easing: Easing.out(Easing.cubic) }));
-  }, [burst, progress]);
+    if (on && !before.current.on && before.current.day === day) {
+      progress.set(0);
+      progress.set(withTiming(1, { duration: 1500, easing: Easing.out(Easing.cubic) }));
+    }
+    before.current = { day, on };
+  }, [day, on, progress]);
   return (
     <View pointerEvents="none" style={styles.middle}>
       {PIECES.map((piece, i) => (

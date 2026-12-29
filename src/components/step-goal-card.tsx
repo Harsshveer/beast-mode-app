@@ -19,7 +19,7 @@ export function StepGoalCard({ goal, onChange }: Props) {
         onPress={() => onChange(next)}
         style={[styles.button, disabled && styles.dim]}
       >
-        <SymbolView name={icon} size={24} tintColor={colors.volt} />
+        <SymbolView name={icon} size={24} tintColor={colors.green} />
       </Squish>
     );
   };
@@ -46,10 +46,10 @@ const styles = StyleSheet.create({
     height: 54,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 18,
+    borderRadius: 27,
     borderCurve: 'continuous',
     borderWidth: 1.5,
-    borderColor: colors.volt,
+    borderColor: colors.green,
   },
   dim: { opacity: 0.4 },
   body: { color: colors.muted, fontSize: 16, lineHeight: 22 },

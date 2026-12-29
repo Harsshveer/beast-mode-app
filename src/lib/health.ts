@@ -83,3 +83,8 @@ function joinedTime(parts: [number, number][]): number {
   }
   return total;
 }
+
+export function hoursText(hours: number): string {
+  const minutes = Math.round(hours * 60);
+  return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+}
