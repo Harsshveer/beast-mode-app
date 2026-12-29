@@ -39,6 +39,9 @@ jobs:
       - name: Type check
         run: npm run typecheck
 
+      - name: Test
+        run: npm test
+
       - name: Generate iOS project
         env:
           EXPO_NO_TELEMETRY: 1
@@ -91,7 +94,7 @@ jobs:
 
           mkdir -p out/Payload
           cp -R "$APP" out/Payload/
-          (cd out && zip -qry BeastModeTest.ipa Payload)
+          (cd out && zip -qry BeastMode.ipa Payload)
 
       - name: Check the .ipa
         run: |
@@ -107,11 +110,11 @@ jobs:
           REGISTRY=$(find "$WIDGET" -name ExpoWidgetsLayoutRegistry.json | head -1)
           grep -q TestHomeWidget "$REGISTRY"
           grep -q TestLockWidget "$REGISTRY"
-          ls -lh out/BeastModeTest.ipa
+          ls -lh out/BeastMode.ipa
 
       - uses: actions/upload-artifact@v7
         with:
-          name: BeastModeTest
-          path: out/BeastModeTest.ipa
+          name: BeastMode
+          path: out/BeastMode.ipa
           if-no-files-found: error
           retention-days: 7
