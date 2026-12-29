@@ -1,0 +1,209 @@
+diff --git a/node_modules/expo-widgets/ios/Widgets/Utils.swift b/node_modules/expo-widgets/ios/Widgets/Utils.swift
+index 76b2199..5307e56 100644
+--- a/node_modules/expo-widgets/ios/Widgets/Utils.swift
++++ b/node_modules/expo-widgets/ios/Widgets/Utils.swift
+@@ -100,7 +100,8 @@ public func getWidgetEnvironment(environment: EnvironmentValues) -> [String: Any
+     "colorScheme": "\(environment.colorScheme)",
+     "isLuminanceReduced": environment.isLuminanceReduced,
+     "widgetRenderingMode": environment.widgetRenderingMode.description,
+-    "showsWidgetLabel": environment.showsWidgetLabel
++    "showsWidgetLabel": environment.showsWidgetLabel,
++    "storageInfo": WidgetsStorage.info
+   ]
+ 
+   if #available(iOS 17.0, *) {
+diff --git a/node_modules/expo-widgets/ios/WidgetsModule.swift b/node_modules/expo-widgets/ios/WidgetsModule.swift
+index 285136b..2bc6c8f 100644
+--- a/node_modules/expo-widgets/ios/WidgetsModule.swift
++++ b/node_modules/expo-widgets/ios/WidgetsModule.swift
+@@ -45,6 +45,10 @@ public final class WidgetsModule: Module {
+       pushToStartTokenObserverTask = nil
+     }
+ 
++    Constant("storageInfo") { () -> String in
++      WidgetsStorage.info
++    }
++
+     Constant("widgetsDirectory") { () -> String? in
+       guard let appGroupIdentifier = WidgetsStorage.appGroupIdentifier,
+             let containerUrl = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupIdentifier) else {
+diff --git a/node_modules/expo-widgets/ios/WidgetsStorage.swift b/node_modules/expo-widgets/ios/WidgetsStorage.swift
+index 86f9d6c..7695904 100644
+--- a/node_modules/expo-widgets/ios/WidgetsStorage.swift
++++ b/node_modules/expo-widgets/ios/WidgetsStorage.swift
+@@ -1,58 +1,148 @@
++import Foundation
++import Security
++
++/// Storage shared by the app and its widgets.
++///
++/// Uses the App Group when the signed build has one. Sideloading with a free Apple ID can remove
++/// it, so without an App Group the values go to the keychain, which the app and the widgets share
++/// when they are signed with the same keychain access group.
+ public enum WidgetsStorage {
+   public static var appGroupIdentifier: String? = Bundle.main.object(forInfoDictionaryKey: "ExpoWidgetsAppGroupIdentifier") as? String
+-  static let defaults = UserDefaults(suiteName: appGroupIdentifier)
+ 
+-  static func set(_ value: [String: Any], forKey key: String) {
+-    guard let defaults else { return }
++  static let defaults: UserDefaults? = {
++    guard let appGroupIdentifier,
++          FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupIdentifier) != nil else {
++      return nil
++    }
++    return UserDefaults(suiteName: appGroupIdentifier)
++  }()
++
++  /// Short description of the storage in use, shown on the test screens.
++  public static let info: String = {
++    if defaults != nil {
++      return "App Group"
++    }
++    let probe = "__storage_probe"
++    let status = KeychainStorage.set(Data([1]), forKey: probe)
++    guard status == errSecSuccess else {
++      return "Keychain error \(status)"
++    }
++    return "Keychain \(KeychainStorage.accessGroup(forKey: probe) ?? "no group")"
++  }()
+ 
+-    defaults.set(value, forKey: key)
++  static func set(_ value: [String: Any], forKey key: String) {
++    write(value, forKey: key)
+   }
+ 
+   static func set(_ value: [[String: Any]], forKey key: String) {
+-    guard let defaults else { return }
+-
+-    defaults.set(value, forKey: key)
++    write(value, forKey: key)
+   }
+ 
+   static func set(_ value: String, forKey key: String) {
+-    guard let defaults else { return }
+-
+-    defaults.set(value, forKey: key)
++    write(value, forKey: key)
+   }
+ 
+   static func set(_ value: Data, forKey key: String) {
+-    guard let defaults else { return }
+-
+-    defaults.set(value, forKey: key)
++    write(value, forKey: key)
+   }
+ 
+   public static func getDictionary(forKey key: String) -> [String: Any]? {
+-    guard let defaults else { return nil }
+-
+-    return defaults.dictionary(forKey: key)
++    return read(key) as? [String: Any]
+   }
+ 
+   public static func getArray(forKey key: String) -> [Any]? {
+-    guard let defaults else { return nil }
+-
+-    return defaults.array(forKey: key)
++    return read(key) as? [Any]
+   }
+ 
+   public static func getData(forKey key: String) -> Data? {
+-    guard let defaults else { return nil }
+-
+-    return defaults.data(forKey: key)
++    return read(key) as? Data
+   }
+ 
+   public static func getString(forKey key: String) -> String? {
+-    guard let defaults else { return nil }
+-
+-    return defaults.string(forKey: key)
++    return read(key) as? String
+   }
+ 
+   static func removeObject(forKey key: String) {
+-    guard let defaults else { return }
++    if let defaults {
++      defaults.removeObject(forKey: key)
++    } else {
++      KeychainStorage.remove(key)
++    }
++  }
++
++  private static func write(_ value: Any, forKey key: String) {
++    if let defaults {
++      defaults.set(value, forKey: key)
++      return
++    }
++    // Wrapped in an array because older property list formats need a container at the root.
++    guard PropertyListSerialization.propertyList([value], isValidFor: .binary),
++          let data = try? PropertyListSerialization.data(fromPropertyList: [value], format: .binary, options: 0) else {
++      print("[ExpoWidgets] Could not encode the value for \(key)")
++      return
++    }
++    let status = KeychainStorage.set(data, forKey: key)
++    if status != errSecSuccess {
++      print("[ExpoWidgets] Keychain write failed for \(key): \(status)")
++    }
++  }
++
++  private static func read(_ key: String) -> Any? {
++    if let defaults {
++      return defaults.object(forKey: key)
++    }
++    guard let data = KeychainStorage.get(key),
++          let list = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [Any] else {
++      return nil
++    }
++    return list.first
++  }
++}
++
++private enum KeychainStorage {
++  private static func query(_ key: String) -> [String: Any] {
++    return [
++      kSecClass as String: kSecClassGenericPassword,
++      kSecAttrService as String: "expo-widgets-storage",
++      kSecAttrAccount as String: key
++    ]
++  }
++
++  static func set(_ data: Data, forKey key: String) -> OSStatus {
++    // Lock Screen widgets must be able to read while the phone is locked.
++    let attributes: [String: Any] = [
++      kSecValueData as String: data,
++      kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
++    ]
++    let status = SecItemUpdate(query(key) as CFDictionary, attributes as CFDictionary)
++    guard status == errSecItemNotFound else {
++      return status
++    }
++    let item = query(key).merging(attributes) { _, new in new }
++    return SecItemAdd(item as CFDictionary, nil)
++  }
++
++  static func get(_ key: String) -> Data? {
++    var request = query(key)
++    request[kSecReturnData as String] = true
++    var result: CFTypeRef?
++    guard SecItemCopyMatching(request as CFDictionary, &result) == errSecSuccess else {
++      return nil
++    }
++    return result as? Data
++  }
++
++  static func accessGroup(forKey key: String) -> String? {
++    var request = query(key)
++    request[kSecReturnAttributes as String] = true
++    var result: CFTypeRef?
++    guard SecItemCopyMatching(request as CFDictionary, &result) == errSecSuccess else {
++      return nil
++    }
++    return (result as? [String: Any])?[kSecAttrAccessGroup as String] as? String
++  }
+ 
+-    defaults.removeObject(forKey: key)
++  static func remove(_ key: String) {
++    SecItemDelete(query(key) as CFDictionary)
+   }
+ }

@@ -1,6 +1,6 @@
 import { Button, Text, VStack } from '@expo/ui/swift-ui';
 import { buttonStyle, containerBackground, font, foregroundStyle, tint } from '@expo/ui/swift-ui/modifiers';
-import { createWidget } from 'expo-widgets';
+import { createWidget, type WidgetEnvironment } from 'expo-widgets';
 
 export type TestWidgetProps = {
   count: number;
@@ -8,7 +8,10 @@ export type TestWidgetProps = {
   linked: boolean;
 };
 
-const TestHomeWidget = (props: TestWidgetProps) => {
+// storageInfo comes from patches/expo-widgets: which shared storage this widget can use
+type TestEnvironment = WidgetEnvironment & { storageInfo?: string };
+
+const TestHomeWidget = (props: TestWidgetProps, environment: TestEnvironment) => {
   'widget';
   // Constants must stay inside this function: only its body is sent to the widget.
   const gold = '#D4AF37';
@@ -17,7 +20,7 @@ const TestHomeWidget = (props: TestWidgetProps) => {
       <Text modifiers={[font({ size: 12, weight: 'semibold' }), foregroundStyle(gold)]}>BEAST MODE TEST</Text>
       <Text modifiers={[font({ size: 34, weight: 'bold' }), foregroundStyle('#FFFFFF')]}>{String(props.count)}</Text>
       <Text modifiers={[font({ size: 11 }), foregroundStyle('#BBBBBB')]}>
-        {props.linked ? 'Linked to app' : 'Not linked yet'}
+        {props.linked ? 'Linked to app' : `Not linked: ${environment.storageInfo ?? '?'}`}
       </Text>
       <Button
         label="+1"
