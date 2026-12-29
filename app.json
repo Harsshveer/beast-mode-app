@@ -9,7 +9,7 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.harsshveer.beastmode",
-      "buildNumber": "3",
+      "buildNumber": "4",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }
@@ -58,7 +58,13 @@
           "imageWidth": 120
         }
       ],
-      "expo-font"
+      "expo-font",
+      [
+        "expo-sensors",
+        {
+          "motionPermission": "Beast Mode counts your daily steps and distance. They stay on your iPhone."
+        }
+      ]
     ],
     "platforms": [
       "ios"

@@ -8,18 +8,23 @@ import { GlassCard } from '@/components/glass-card';
 import { GoldButton } from '@/components/gold-button';
 import { ProgressRing } from '@/components/progress-ring';
 import { Screen } from '@/components/screen';
+import { StepsCard } from '@/components/steps-card';
 import { WeekStrip } from '@/components/week-strip';
 import { currentStreak, doneItems, isRestItem, ITEM_IDS, ITEMS_NEEDED, type ItemId } from '@/lib/checklist';
 import { toDate } from '@/lib/days';
+import { reachedStepGoal } from '@/lib/steps';
 import { useStore, useToday } from '@/lib/store';
+import { useStepCounter } from '@/lib/use-step-counter';
 import { colors } from '@/theme';
 
 const longDate = (day: string) =>
   toDate(day).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
 
 export default function Today() {
-  const { checks, setCheck } = useStore();
+  const { data, setCheck, addSteps } = useStore();
+  const { checks, steps, stepGoal } = data;
   const today = useToday();
+  const counter = useStepCounter(today, addSteps);
   const [pastDay, setPastDay] = useState<string | null>(null);
   const day = pastDay ?? today;
 
@@ -64,6 +69,15 @@ export default function Today() {
         <WeekStrip checks={checks} today={today} selected={day} onSelect={(next) => setPastDay(next === today ? null : next)} />
       </GlassCard>
 
+      <StepsCard
+        entry={steps[day]}
+        goal={stepGoal}
+        isToday={day === today}
+        access={counter.access}
+        error={counter.error}
+        onAsk={counter.ask}
+      />
+
       <GlassCard style={styles.list}>
         <Text accessibilityRole="header" style={styles.listTitle}>
           {pastDay ? longDate(pastDay) : "Today's checklist"}
@@ -74,6 +88,7 @@ export default function Today() {
             item={item}
             done={done.includes(item)}
             rest={isRestItem(day, item)}
+            auto={item === 'steps' && reachedStepGoal(steps[day]) ? 'Goal reached, ticked by your iPhone' : undefined}
             onToggle={() => toggle(item)}
           />
         ))}

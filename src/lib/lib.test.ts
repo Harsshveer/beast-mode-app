@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { makeBackup, readBackup } from './backup.ts';
 import { currentStreak, dayCounts, doneItems, ITEM_IDS, ITEMS_NEEDED, type Checks, type ItemId } from './checklist.ts';
 import { addDays, isDay, toDay } from './days.ts';
+import { dayRange, readableDays } from './steps.ts';
 
 // 2026-12-27 is a Sunday.
 const first = (count: number): ItemId[] => ITEM_IDS.slice(0, count);
@@ -44,8 +45,9 @@ test('streak', () => {
 
 test('a backup comes back the same', () => {
   const checks: Checks = { '2026-12-28': first(7), '2026-12-29': ['water'] };
-  const backup = readBackup(makeBackup(checks, new Date('2026-12-29T10:00:00Z')));
-  assert.deepEqual(backup.checks, checks);
+  const steps = { '2026-12-29': { steps: 4200, meters: 3010.5, goal: 8000 }, '2026-12-28': { steps: 1, meters: null, goal: 8000 } };
+  const backup = readBackup(makeBackup({ checks, steps, stepGoal: 9000 }, new Date('2026-12-29T10:00:00Z')));
+  assert.deepEqual([backup.checks, backup.steps, backup.stepGoal], [checks, steps, 9000]);
   assert.equal(backup.createdAt, '2026-12-29T10:00:00.000Z');
 });
 
@@ -56,8 +58,25 @@ test('bad backup files are refused', () => {
   assert.throws(() => readBackup('hello'), /not a Beast Mode backup/);
   assert.throws(() => readBackup('null'), /not a Beast Mode backup/);
   assert.throws(() => readBackup(file({ app: 'other' })), /not a Beast Mode backup/);
-  assert.throws(() => readBackup(file({ version: 2 })), /newer version/);
+  assert.throws(() => readBackup(file({ version: 3 })), /newer version/);
   const damaged = [[], null, { '2026-02-30': [] }, { '2026-12-29': ['eggs'] }, { '2026-12-29': 'water' }];
   for (const checks of damaged) assert.throws(() => readBackup(file({ checks })), /damaged/);
   assert.throws(() => readBackup(file({ createdAt: 'yesterday' })), /damaged/);
+});
+
+test('bad steps in a backup are refused', () => {
+  const file = (steps: unknown, stepGoal: unknown = 8000) =>
+    JSON.stringify({ app: 'beast-mode', version: 2, createdAt: '2026-12-29T10:00:00Z', checks: {}, steps, stepGoal });
+  const day = { steps: 10, meters: null, goal: 8000 };
+  assert.doesNotThrow(() => readBackup(file({ '2026-12-29': day })));
+  for (const bad of [undefined, [], { '2026-02-30': day }, ...[{ steps: -1 }, { steps: 1.5 }, { meters: 'x' }, { goal: 0 }].map((change) => ({ '2026-12-29': { ...day, ...change } }))]) {
+    assert.throws(() => readBackup(file(bad)), /damaged/);
+  }
+  assert.throws(() => readBackup(file({}, 1)), /damaged/);
+});
+
+test('a day runs from midnight to midnight, for the last 7 days', () => {
+  const [start, end] = dayRange('2026-12-31');
+  assert.deepEqual([start, end], [new Date(2026, 11, 31), new Date(2027, 0, 1)]);
+  assert.deepEqual([readableDays('2027-01-02')[0], readableDays('2027-01-02').length], ['2026-12-27', 7]);
 });

@@ -107,6 +107,9 @@ jobs:
             lipo -archs "$BUNDLE/$(plutil -extract CFBundleExecutable raw "$BUNDLE/Info.plist")" | grep -q arm64
           done
           test -s "$APP/main.jsbundle"
+          plutil -extract NSMotionUsageDescription raw "$APP/Info.plist"
+          # The distance comes from patches/expo-sensors, so make sure the patched code was built.
+          grep -rq distanceInMeters "$APP/$(plutil -extract CFBundleExecutable raw "$APP/Info.plist")" "$APP/Frameworks"
           REGISTRY=$(find "$WIDGET" -name ExpoWidgetsLayoutRegistry.json | head -1)
           grep -q TestHomeWidget "$REGISTRY"
           grep -q TestLockWidget "$REGISTRY"

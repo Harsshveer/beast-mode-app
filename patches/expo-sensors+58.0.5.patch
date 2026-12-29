@@ -1,0 +1,19 @@
+diff --git a/node_modules/expo-sensors/ios/PedometerModule.swift b/node_modules/expo-sensors/ios/PedometerModule.swift
+index b598301..29b6a5f 100644
+--- a/node_modules/expo-sensors/ios/PedometerModule.swift
++++ b/node_modules/expo-sensors/ios/PedometerModule.swift
+@@ -32,9 +32,11 @@ public final class PedometerModule: Module {
+         if let error {
+           promise.reject(PedometerQueryException().causedBy(error))
+         } else {
+-          promise.resolve([
+-            "steps": data?.numberOfSteps ?? 0
+-          ])
++          var result: [String: Any] = ["steps": data?.numberOfSteps ?? 0]
++          if let distance = data?.distance {
++            result["distanceInMeters"] = distance
++          }
++          promise.resolve(result)
+         }
+       }
+     }

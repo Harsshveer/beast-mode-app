@@ -6,14 +6,16 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 
 import type { Checks } from './checklist.ts';
-import { loadChecks, migrate, replaceChecks, saveCheck } from './db.ts';
+import { loadData, migrate, replaceData, saveCheck, saveStepGoal, saveSteps } from './db.ts';
+
+const loadChecks = (db: Parameters<typeof migrate>[0]) => loadData(db).checks;
 
 // Node's SQLite behind the few expo-sqlite methods the app uses.
 function open(path = ':memory:') {
   const sqlite = new DatabaseSync(path);
   const db = {
     execSync: (sql: string) => sqlite.exec(sql),
-    runSync: (sql: string, ...values: string[]) => sqlite.prepare(sql).run(...values),
+    runSync: (sql: string, ...values: (string | number | null)[]) => sqlite.prepare(sql).run(...values),
     getAllSync: (sql: string) => sqlite.prepare(sql).all(),
     getFirstSync: (sql: string) => sqlite.prepare(sql).get() ?? null,
     withTransactionSync: (task: () => void) => {
@@ -51,10 +53,10 @@ test('restore replaces everything, or nothing if it fails', () => {
   migrate(db);
   saveCheck(db, '2026-12-28', 'steps', true);
   const restored: Checks = { '2026-12-01': ['meals', 'water'] };
-  replaceChecks(db, restored);
+  replaceData(db, { checks: restored });
   assert.deepEqual(loadChecks(db), restored);
 
-  assert.throws(() => replaceChecks(db, { '2026-12-02': ['water', null as never] }));
+  assert.throws(() => replaceData(db, { checks: { '2026-12-02': ['water', null as never] } }));
   assert.deepEqual(loadChecks(db), restored);
 });
 
@@ -62,4 +64,60 @@ test('data from a newer app is left alone', () => {
   const { db } = open();
   db.execSync('PRAGMA user_version = 99');
   assert.throws(() => migrate(db), /newer version/);
+});
+
+const TODAY = '2026-12-30';
+const walk = (steps: number, day = TODAY, meters: number | null = null) => [{ day, steps, meters }];
+
+test('ticks saved by the first version stay after the steps update', () => {
+  const { db } = open();
+  db.execSync('CREATE TABLE checks (day TEXT NOT NULL, item TEXT NOT NULL, PRIMARY KEY (day, item)) WITHOUT ROWID');
+  db.execSync("INSERT INTO checks VALUES ('2026-12-29', 'water'); PRAGMA user_version = 1");
+  migrate(db);
+  migrate(db);
+  assert.deepEqual(loadData(db), { checks: { '2026-12-29': ['water'] }, steps: {}, stepGoal: 8000 });
+});
+
+test('steps go up, never down, and empty days are not saved', () => {
+  const { db } = open();
+  migrate(db);
+  saveSteps(db, walk(3000, TODAY, 2100));
+  saveSteps(db, walk(3500, TODAY));
+  saveSteps(db, walk(10, TODAY, 5));
+  saveSteps(db, walk(0, '2026-12-28', 0));
+  assert.deepEqual({ ...loadData(db).steps[TODAY] }, { steps: 3500, meters: 2100, goal: 8000 });
+  assert.deepEqual(Object.keys(loadData(db).steps), [TODAY]);
+});
+
+test('reaching the goal ticks steps', () => {
+  const { db } = open();
+  migrate(db);
+  saveSteps(db, walk(7999));
+  assert.deepEqual(loadChecks(db), {});
+  saveSteps(db, walk(8000));
+  saveSteps(db, walk(8001));
+  assert.deepEqual(loadChecks(db), { [TODAY]: ['steps'] });
+});
+
+test('a new goal changes today only', () => {
+  const { db } = open();
+  migrate(db);
+  saveSteps(db, [...walk(6000, '2026-12-29'), ...walk(6000)]);
+  saveStepGoal(db, 6000, TODAY);
+  saveSteps(db, walk(6000, '2026-12-29'));
+  const { checks, steps, stepGoal } = loadData(db);
+  assert.equal(stepGoal, 6000);
+  assert.deepEqual(checks, { [TODAY]: ['steps'] });
+  assert.deepEqual([steps['2026-12-29'].goal, steps[TODAY].goal], [8000, 6000]);
+});
+
+test('restore brings steps back; an old backup without steps leaves them alone', () => {
+  const { db } = open();
+  migrate(db);
+  saveSteps(db, walk(9000));
+  replaceData(db, { checks: {} });
+  assert.equal(loadData(db).steps[TODAY].steps, 9000);
+  const full = { checks: { [TODAY]: ['steps'] } as Checks, steps: { [TODAY]: { steps: 5, meters: null, goal: 2000 } }, stepGoal: 2000 };
+  replaceData(db, full);
+  assert.deepEqual(JSON.parse(JSON.stringify(loadData(db))), full);
 });

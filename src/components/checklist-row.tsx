@@ -17,16 +17,19 @@ const LOOKS: Record<ItemId, Look> = {
 };
 const REST: Look = { title: 'Rest day', hint: 'Sunday rest counts. A light walk is enough.', icon: 'leaf.fill' };
 
-type Props = { item: ItemId; done: boolean; rest: boolean; onToggle: () => void };
+// `auto` says why the app ticked this item by itself. It then cannot be unticked.
+type Props = { item: ItemId; done: boolean; rest: boolean; auto?: string; onToggle: () => void };
 
-export function ChecklistRow({ item, done, rest, onToggle }: Props) {
-  const { title, hint, icon } = rest ? REST : LOOKS[item];
+export function ChecklistRow({ item, done, rest, auto, onToggle }: Props) {
+  const { title, icon, ...look } = rest ? REST : LOOKS[item];
+  const hint = auto ?? look.hint;
+  const locked = rest || auto !== undefined;
   return (
     <Pressable
       accessibilityRole="checkbox"
-      accessibilityState={{ checked: done, disabled: rest }}
+      accessibilityState={{ checked: done, disabled: locked }}
       accessibilityLabel={`${title}. ${hint}`}
-      disabled={rest}
+      disabled={locked}
       onPress={onToggle}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
     >

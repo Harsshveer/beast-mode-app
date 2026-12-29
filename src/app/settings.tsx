@@ -8,21 +8,22 @@ import { Alert, StyleSheet, Text } from 'react-native';
 import { GlassCard } from '@/components/glass-card';
 import { GoldButton } from '@/components/gold-button';
 import { Screen } from '@/components/screen';
+import { StepGoalCard } from '@/components/step-goal-card';
 import { WidgetTestCard } from '@/components/widget-test-card';
 import { makeBackup, readBackup } from '@/lib/backup';
-import type { Checks } from '@/lib/checklist';
 import { toDay } from '@/lib/days';
+import type { Data } from '@/lib/db';
 import { useStore } from '@/lib/store';
 import { colors } from '@/theme';
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
-const countDays = (checks: Checks) => {
-  const days = Object.keys(checks).length;
+const countDays = ({ checks, steps }: Pick<Data, 'checks'> & Partial<Data>) => {
+  const days = new Set([...Object.keys(checks), ...Object.keys(steps ?? {})]).size;
   return `${days} ${days === 1 ? 'day' : 'days'}`;
 };
 
 export default function Settings() {
-  const { checks, replaceAll } = useStore();
+  const { data, setStepGoal, restore: restoreData } = useStore();
   const [busy, setBusy] = useState(false);
 
   const run = async (title: string, task: () => Promise<void>) => {
@@ -36,12 +37,20 @@ export default function Settings() {
     }
   };
 
+  const changeGoal = (goal: number) => {
+    try {
+      setStepGoal(goal);
+    } catch (error) {
+      Alert.alert('Could not save', message(error));
+    }
+  };
+
   const backUp = () =>
     run('Backup failed', async () => {
       const now = new Date();
       const file = new File(Paths.cache, `beast-mode-backup-${toDay(now)}.json`);
       file.create({ overwrite: true });
-      file.writeSync(makeBackup(checks, now));
+      file.writeSync(makeBackup(data, now));
       await Sharing.shareAsync(file.uri, { UTI: 'public.json', mimeType: 'application/json' });
     });
 
@@ -52,12 +61,12 @@ export default function Settings() {
       const backup = readBackup(new File(picked.assets[0].uri).textSync());
       const replace = () =>
         run('Restore failed', async () => {
-          replaceAll(backup.checks);
-          Alert.alert('Restored', `${countDays(backup.checks)} loaded from the backup.`);
+          restoreData(backup);
+          Alert.alert('Restored', `${countDays(backup)} loaded from the backup.`);
         });
       Alert.alert(
         'Replace the data on this iPhone?',
-        `Backup from ${toDay(new Date(backup.createdAt))} with ${countDays(backup.checks)}. It replaces the ${countDays(checks)} on this iPhone. This cannot be undone.`,
+        `Backup from ${toDay(new Date(backup.createdAt))} with ${countDays(backup)}. It replaces the ${countDays(data)} on this iPhone.${backup.steps ? '' : ' This older backup has no steps, so your steps stay as they are.'} This cannot be undone.`,
         [
           { text: 'Cancel', style: 'cancel' },
           { text: 'Replace', style: 'destructive', onPress: replace },
@@ -67,10 +76,12 @@ export default function Settings() {
 
   return (
     <Screen title="Settings">
+      <StepGoalCard goal={data.stepGoal} onChange={changeGoal} />
+
       <GlassCard style={styles.card}>
         <Text style={styles.title}>Backup</Text>
         <Text style={styles.body}>
-          {countDays(checks)} saved, only on this iPhone. Deleting the app deletes them, so save a backup to the Files
+          {countDays(data)} saved, only on this iPhone. Deleting the app deletes them, so save a backup to the Files
           app now and then.
         </Text>
         <GoldButton label="Save a backup" onPress={backUp} disabled={busy} />
