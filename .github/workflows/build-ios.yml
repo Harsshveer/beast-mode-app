@@ -116,9 +116,44 @@ jobs:
           grep -q TestLockWidget "$REGISTRY"
           ls -lh out/BeastMode.ipa
 
-      - uses: actions/upload-artifact@v7
+      # A short network problem on the Mac must not waste a 45 minute build, so try three times.
+      - name: Upload the .ipa
+        id: upload1
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
         with:
           name: BeastMode
           path: out/BeastMode.ipa
           if-no-files-found: error
           retention-days: 7
+          overwrite: true
+
+      - name: Wait before the second try
+        if: steps.upload1.outcome == 'failure'
+        run: sleep 60
+
+      - name: Upload the .ipa (second try)
+        id: upload2
+        if: steps.upload1.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: BeastMode
+          path: out/BeastMode.ipa
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
+
+      - name: Wait before the third try
+        if: steps.upload2.outcome == 'failure'
+        run: sleep 300
+
+      - name: Upload the .ipa (third try)
+        if: steps.upload2.outcome == 'failure'
+        uses: actions/upload-artifact@v7
+        with:
+          name: BeastMode
+          path: out/BeastMode.ipa
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
