@@ -5,7 +5,8 @@ import { AppState } from 'react-native';
 import type { Backup } from './backup';
 import type { ItemId } from './checklist';
 import { addDays, toDate, toDay } from './days';
-import { loadData, migrate, replaceData, saveCheck, saveStepGoal, saveSteps, type Data } from './db';
+import { loadData, migrate, replaceData, saveCheck, saveHealth, saveStepGoal, saveSteps, type Data } from './db';
+import type { HealthImport } from './health';
 import type { StepReading } from './steps';
 
 function openStore() {
@@ -17,6 +18,7 @@ function openStore() {
 type Actions = {
   setCheck: (day: string, item: ItemId, done: boolean) => void;
   addSteps: (readings: StepReading[]) => void;
+  addHealth: (data: HealthImport) => void;
   setStepGoal: (goal: number) => void;
   restore: (backup: Backup) => void;
 };
@@ -37,6 +39,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       },
       addSteps: (readings) => {
         saveSteps(db, readings);
+        reload();
+      },
+      addHealth: (health) => {
+        saveHealth(db, health);
         reload();
       },
       setStepGoal: (goal) => {

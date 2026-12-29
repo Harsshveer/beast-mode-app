@@ -1,19 +1,20 @@
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
 
+import { Squish } from './motion';
 import { colors } from '@/theme';
 
 type Props = { label: string; onPress: () => void; outline?: boolean; disabled?: boolean };
 
-export function GoldButton({ label, onPress, outline = false, disabled = false }: Props) {
+export function MainButton({ label, onPress, outline = false, disabled = false }: Props) {
   return (
-    <Pressable
+    <Squish
       accessibilityRole="button"
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [styles.button, outline && styles.outline, (pressed || disabled) && styles.dim]}
+      style={[styles.button, outline && styles.outline, disabled && styles.dim]}
     >
       <Text style={[styles.label, outline && styles.outlineLabel]}>{label}</Text>
-    </Pressable>
+    </Squish>
   );
 }
 
@@ -25,10 +26,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     borderRadius: 18,
     borderCurve: 'continuous',
-    backgroundColor: colors.gold,
+    backgroundColor: colors.volt,
   },
-  outline: { backgroundColor: 'transparent', borderWidth: 1.5, borderColor: colors.gold },
+  outline: { backgroundColor: 'transparent', borderWidth: 1.5, borderColor: colors.volt },
   dim: { opacity: 0.6 },
-  label: { color: colors.background, fontSize: 18, fontWeight: '700' },
-  outlineLabel: { color: colors.gold },
+  label: { color: colors.background, fontSize: 18, fontWeight: '800' },
+  outlineLabel: { color: colors.volt },
 });

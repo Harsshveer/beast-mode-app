@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { makeBackup, readBackup } from './backup.ts';
 import { currentStreak, dayCounts, doneItems, ITEM_IDS, ITEMS_NEEDED, type Checks, type ItemId } from './checklist.ts';
 import { addDays, isDay, toDay } from './days.ts';
+import { isHealthUrl, readHealthUrl } from './health.ts';
 import { dayRange, readableDays } from './steps.ts';
 
 // 2026-12-27 is a Sunday.
@@ -45,9 +46,13 @@ test('streak', () => {
 
 test('a backup comes back the same', () => {
   const checks: Checks = { '2026-12-28': first(7), '2026-12-29': ['water'] };
-  const steps = { '2026-12-29': { steps: 4200, meters: 3010.5, goal: 8000 }, '2026-12-28': { steps: 1, meters: null, goal: 8000 } };
-  const backup = readBackup(makeBackup({ checks, steps, stepGoal: 9000 }, new Date('2026-12-29T10:00:00Z')));
-  assert.deepEqual([backup.checks, backup.steps, backup.stepGoal], [checks, steps, 9000]);
+  const steps = {
+    '2026-12-29': { steps: 4200, meters: 3010.5, goal: 8000 },
+    '2026-12-28': { steps: 1, meters: null, goal: 8000 },
+  };
+  const health = { '2026-12-29': { sleepHours: 8.25, activeKcal: 300 } };
+  const backup = readBackup(makeBackup({ checks, steps, stepGoal: 9000, health }, new Date('2026-12-29T10:00:00Z')));
+  assert.deepEqual([backup.checks, backup.steps, backup.stepGoal, backup.health], [checks, steps, 9000, health]);
   assert.equal(backup.createdAt, '2026-12-29T10:00:00.000Z');
 });
 
@@ -58,7 +63,7 @@ test('bad backup files are refused', () => {
   assert.throws(() => readBackup('hello'), /not a Beast Mode backup/);
   assert.throws(() => readBackup('null'), /not a Beast Mode backup/);
   assert.throws(() => readBackup(file({ app: 'other' })), /not a Beast Mode backup/);
-  assert.throws(() => readBackup(file({ version: 3 })), /newer version/);
+  assert.throws(() => readBackup(file({ version: 4 })), /newer version/);
   const damaged = [[], null, { '2026-02-30': [] }, { '2026-12-29': ['eggs'] }, { '2026-12-29': 'water' }];
   for (const checks of damaged) assert.throws(() => readBackup(file({ checks })), /damaged/);
   assert.throws(() => readBackup(file({ createdAt: 'yesterday' })), /damaged/);
@@ -69,7 +74,14 @@ test('bad steps in a backup are refused', () => {
     JSON.stringify({ app: 'beast-mode', version: 2, createdAt: '2026-12-29T10:00:00Z', checks: {}, steps, stepGoal });
   const day = { steps: 10, meters: null, goal: 8000 };
   assert.doesNotThrow(() => readBackup(file({ '2026-12-29': day })));
-  for (const bad of [undefined, [], { '2026-02-30': day }, ...[{ steps: -1 }, { steps: 1.5 }, { meters: 'x' }, { goal: 0 }].map((change) => ({ '2026-12-29': { ...day, ...change } }))]) {
+  for (const bad of [
+    undefined,
+    [],
+    { '2026-02-30': day },
+    ...[{ steps: -1 }, { steps: 1.5 }, { meters: 'x' }, { goal: 0 }].map((change) => ({
+      '2026-12-29': { ...day, ...change },
+    })),
+  ]) {
     assert.throws(() => readBackup(file(bad)), /damaged/);
   }
   assert.throws(() => readBackup(file({}, 1)), /damaged/);
@@ -79,4 +91,78 @@ test('a day runs from midnight to midnight, for the last 7 days', () => {
   const [start, end] = dayRange('2026-12-31');
   assert.deepEqual([start, end], [new Date(2026, 11, 31), new Date(2027, 0, 1)]);
   assert.deepEqual([readableDays('2027-01-02')[0], readableDays('2027-01-02').length], ['2026-12-27', 7]);
+});
+
+test('older backups still open, and bad Health values are refused', () => {
+  const file = (change: object) =>
+    JSON.stringify({
+      app: 'beast-mode',
+      createdAt: '2026-12-29T10:00:00Z',
+      checks: {},
+      steps: {},
+      stepGoal: 8000,
+      ...change,
+    });
+  assert.equal(readBackup(file({ version: 1 })).steps, undefined);
+  assert.deepEqual(
+    [readBackup(file({ version: 2 })).stepGoal, readBackup(file({ version: 2 })).health],
+    [8000, undefined],
+  );
+  for (const health of [
+    undefined,
+    { '2026-12-29': { mood: 5 } },
+    { '2026-12-29': { sleepHours: 30 } },
+    { '2026-12-29': 1 },
+  ]) {
+    assert.throws(() => readBackup(file({ version: 3, health })), /damaged/);
+  }
+});
+
+const link = (...lines: string[][]) =>
+  `beastmode://health?d=${encodeURIComponent(lines.map((l) => l.join('\t')).join('\n'))}`;
+const local = (day: number, hour: number, minute = 0) => {
+  const date = new Date(2026, 11, day, hour, minute);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const offset = -date.getTimezoneOffset();
+  const zone = `${offset < 0 ? '-' : '+'}${pad(Math.floor(Math.abs(offset) / 60))}:${pad(Math.abs(offset) % 60)}`;
+  return `2026-12-${pad(day)}T${pad(hour)}:${pad(minute)}:00${zone}`;
+};
+
+test('daily totals from Health are read in any common unit', () => {
+  const [a, b] = [local(29, 0), local(30, 0)];
+  const { steps, health } = readHealthUrl(
+    link(
+      ['steps', a, b, '5,241', 'count'],
+      ['steps', b, b, '0', 'count'],
+      ['distance', a, b, '2', 'mi'],
+      ['energy', a, b, '418.4', 'kJ'],
+      ['weight', a, b, '110', 'lb'],
+      ['weight', a, b, 'heavy', 'kg'],
+      ['', '', ''],
+    ),
+  );
+  assert.deepEqual(steps, [{ day: '2026-12-29', steps: 5241, meters: 3218.688 }]);
+  assert.deepEqual(health, [
+    { day: '2026-12-29', kind: 'activeKcal', value: 100 },
+    { day: '2026-12-29', kind: 'weightKg', value: 49.9 },
+  ]);
+});
+
+test('a night belongs to its morning, and overlapping parts count once', () => {
+  const { health } = readHealthUrl(
+    link(
+      ['sleep', local(28, 22), local(29, 7), 'In Bed', ''],
+      ['sleep', local(28, 23), local(29, 2), 'Core', ''],
+      ['sleep', local(29, 1), local(29, 6, 30), 'Asleep', ''],
+      ['sleep', local(29, 3), local(29, 4), 'Awake', ''],
+      ['sleep', local(29, 5), local(29, 4), 'REM', ''],
+    ),
+  );
+  assert.deepEqual(health, [{ day: '2026-12-29', kind: 'sleepHours', value: 7.5 }]);
+});
+
+test('other links are not Health links', () => {
+  assert.ok(isHealthUrl(link()));
+  assert.equal(isHealthUrl('beastmode://settings'), false);
+  assert.deepEqual(readHealthUrl(link()), { steps: [], health: [] });
 });

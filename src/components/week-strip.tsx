@@ -1,9 +1,10 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
+import { Squish } from './motion';
 import { ProgressRing } from './progress-ring';
 import { dayCounts, doneItems, ITEM_IDS, type Checks } from '@/lib/checklist';
 import { addDays, toDate } from '@/lib/days';
-import { colors } from '@/theme';
+import { colors, soft } from '@/theme';
 
 type Props = { checks: Checks; today: string; selected: string; onSelect: (day: string) => void };
 
@@ -17,7 +18,7 @@ export function WeekStrip({ checks, today, selected, onSelect }: Props) {
         const done = doneItems(checks, day).length;
         const isSelected = day === selected;
         return (
-          <Pressable
+          <Squish
             key={day}
             accessibilityRole="button"
             accessibilityState={{ selected: isSelected }}
@@ -28,12 +29,17 @@ export function WeekStrip({ checks, today, selected, onSelect }: Props) {
             <Text maxFontSizeMultiplier={1.2} style={styles.weekday}>
               {date.toLocaleDateString('en-GB', { weekday: 'short' })}
             </Text>
-            <ProgressRing progress={done / ITEM_IDS.length} size={34} width={3}>
+            <ProgressRing
+              color={dayCounts(checks, day) ? colors.gold : colors.volt}
+              progress={done / ITEM_IDS.length}
+              size={34}
+              width={4}
+            >
               <Text maxFontSizeMultiplier={1.1} style={[styles.date, dayCounts(checks, day) && styles.counts]}>
                 {date.getDate()}
               </Text>
             </ProgressRing>
-          </Pressable>
+          </Squish>
         );
       })}
     </View>
@@ -43,7 +49,7 @@ export function WeekStrip({ checks, today, selected, onSelect }: Props) {
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', justifyContent: 'space-between' },
   day: { flex: 1, alignItems: 'center', gap: 6, paddingVertical: 8, borderRadius: 16, borderCurve: 'continuous' },
-  selected: { backgroundColor: colors.goldSoft },
+  selected: { backgroundColor: soft(colors.volt) },
   weekday: { color: colors.muted, fontSize: 13, fontWeight: '600' },
   date: { color: colors.text, fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'] },
   counts: { color: colors.gold },

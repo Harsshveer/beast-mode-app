@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 
 import type { Checks } from './checklist.ts';
-import { loadData, migrate, replaceData, saveCheck, saveStepGoal, saveSteps } from './db.ts';
+import { loadData, migrate, replaceData, saveCheck, saveHealth, saveStepGoal, saveSteps } from './db.ts';
 
 const loadChecks = (db: Parameters<typeof migrate>[0]) => loadData(db).checks;
 
@@ -75,7 +75,7 @@ test('ticks saved by the first version stay after the steps update', () => {
   db.execSync("INSERT INTO checks VALUES ('2026-12-29', 'water'); PRAGMA user_version = 1");
   migrate(db);
   migrate(db);
-  assert.deepEqual(loadData(db), { checks: { '2026-12-29': ['water'] }, steps: {}, stepGoal: 8000 });
+  assert.deepEqual(loadData(db), { checks: { '2026-12-29': ['water'] }, steps: {}, stepGoal: 8000, health: {} });
 });
 
 test('steps go up, never down, and empty days are not saved', () => {
@@ -117,7 +117,47 @@ test('restore brings steps back; an old backup without steps leaves them alone',
   saveSteps(db, walk(9000));
   replaceData(db, { checks: {} });
   assert.equal(loadData(db).steps[TODAY].steps, 9000);
-  const full = { checks: { [TODAY]: ['steps'] } as Checks, steps: { [TODAY]: { steps: 5, meters: null, goal: 2000 } }, stepGoal: 2000 };
+  const full = {
+    checks: { [TODAY]: ['steps'] } as Checks,
+    steps: { [TODAY]: { steps: 5, meters: null, goal: 2000 } },
+    stepGoal: 2000,
+    health: { [TODAY]: { weightKg: 50 } },
+  };
   replaceData(db, full);
   assert.deepEqual(JSON.parse(JSON.stringify(loadData(db))), full);
+});
+
+test('Health data is never added to the step counter', () => {
+  const { db } = open();
+  migrate(db);
+  saveSteps(db, walk(5000, TODAY, 3000));
+  saveHealth(db, { steps: walk(4000, TODAY, 100), health: [] });
+  assert.equal(loadData(db).steps[TODAY].steps, 5000);
+  saveHealth(db, { steps: walk(8200, TODAY, 6000), health: [] });
+  assert.deepEqual({ ...loadData(db).steps[TODAY] }, { steps: 8200, meters: 6000, goal: 8000 });
+  assert.deepEqual(loadChecks(db), { [TODAY]: ['steps'] });
+});
+
+test('8 hours of sleep ticks sleep; weight takes the newest value', () => {
+  const { db } = open();
+  migrate(db);
+  const day = TODAY;
+  saveHealth(db, {
+    steps: [],
+    health: [
+      { day, kind: 'sleepHours', value: 7.9 },
+      { day, kind: 'weightKg', value: 51 },
+    ],
+  });
+  assert.deepEqual(loadChecks(db), {});
+  saveHealth(db, {
+    steps: [],
+    health: [
+      { day, kind: 'sleepHours', value: 8 },
+      { day, kind: 'weightKg', value: 50 },
+    ],
+  });
+  saveHealth(db, { steps: [], health: [{ day, kind: 'sleepHours', value: 2 }] });
+  assert.deepEqual(loadChecks(db), { [day]: ['sleep'] });
+  assert.deepEqual({ ...loadData(db).health[day] }, { sleepHours: 8, weightKg: 50 });
 });

@@ -1,7 +1,8 @@
 import { SymbolView, type SFSymbol } from 'expo-symbols';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { GlassCard } from './glass-card';
+import { Squish } from './motion';
 import { STEP_GOAL } from '@/lib/steps';
 import { colors } from '@/theme';
 
@@ -11,15 +12,15 @@ export function StepGoalCard({ goal, onChange }: Props) {
   const button = (label: string, icon: SFSymbol, next: number) => {
     const disabled = next < STEP_GOAL.min || next > STEP_GOAL.max;
     return (
-      <Pressable
+      <Squish
         accessibilityRole="button"
         accessibilityLabel={label}
         disabled={disabled}
         onPress={() => onChange(next)}
-        style={({ pressed }) => [styles.button, (pressed || disabled) && styles.dim]}
+        style={[styles.button, disabled && styles.dim]}
       >
-        <SymbolView name={icon} size={24} tintColor={colors.gold} />
-      </Pressable>
+        <SymbolView name={icon} size={24} tintColor={colors.volt} />
+      </Squish>
     );
   };
   return (
@@ -48,7 +49,7 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     borderCurve: 'continuous',
     borderWidth: 1.5,
-    borderColor: colors.gold,
+    borderColor: colors.volt,
   },
   dim: { opacity: 0.4 },
   body: { color: colors.muted, fontSize: 16, lineHeight: 22 },

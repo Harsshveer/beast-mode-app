@@ -1,13 +1,14 @@
 import { isItemId, type Checks } from './checklist.ts';
 import { isDay } from './days.ts';
 import type { Data } from './db.ts';
-import { isStepGoal, type StepDay, type Steps } from './steps.ts';
+import { isHealthValue } from './health.ts';
+import { isStepGoal, type StepDay } from './steps.ts';
 
-// Version 1 had only the checklist. Version 2 added steps.
-export type Backup = { app: 'beast-mode'; version: 1 | 2; createdAt: string; checks: Checks; steps?: Steps; stepGoal?: number };
+// Version 1 had only the checklist. Version 2 added steps, version 3 Apple Health.
+export type Backup = { app: 'beast-mode'; version: 1 | 2 | 3; createdAt: string; checks: Checks } & Partial<Data>;
 
-export function makeBackup({ checks, steps, stepGoal }: Data, now: Date): string {
-  const backup: Backup = { app: 'beast-mode', version: 2, createdAt: now.toISOString(), checks, steps, stepGoal };
+export function makeBackup(data: Data, now: Date): string {
+  const backup: Backup = { app: 'beast-mode', version: 3, createdAt: now.toISOString(), ...data };
   return JSON.stringify(backup, null, 2);
 }
 
@@ -23,9 +24,18 @@ function isStepDay(value: unknown): boolean {
   if (typeof value !== 'object' || value === null) return false;
   const { steps, meters, goal } = value as Partial<StepDay>;
   return (
-    Number.isInteger(steps) && steps! >= 0 && (meters === null || (Number.isFinite(meters) && meters! >= 0)) && isStepGoal(goal)
+    Number.isInteger(steps) &&
+    steps! >= 0 &&
+    (meters === null || (Number.isFinite(meters) && meters! >= 0)) &&
+    isStepGoal(goal)
   );
 }
+
+const isHealthDay = (value: unknown) =>
+  typeof value === 'object' &&
+  value !== null &&
+  !Array.isArray(value) &&
+  Object.entries(value).every(([kind, amount]) => isHealthValue(kind, amount));
 
 // Checks the whole file before anything on the phone is replaced.
 export function readBackup(text: string): Backup {
@@ -36,16 +46,24 @@ export function readBackup(text: string): Backup {
     throw new Error('This file is not a Beast Mode backup.');
   }
   if (data?.app !== 'beast-mode') throw new Error('This file is not a Beast Mode backup.');
-  if (data.version !== 1 && data.version !== 2) {
+  if (![1, 2, 3].includes(data.version as number)) {
     throw new Error('This backup is from a newer version of the app. Update the app first.');
   }
 
-  const { version, checks, createdAt, steps, stepGoal } = data;
+  const { app, version = 1, checks, createdAt, steps, stepGoal, health } = data;
   const valid =
     typeof createdAt === 'string' &&
     !Number.isNaN(Date.parse(createdAt)) &&
     isRecordOf(checks, isItemList) &&
-    (version === 1 || (isRecordOf(steps, isStepDay) && isStepGoal(stepGoal)));
+    (version === 1 || (isRecordOf(steps, isStepDay) && isStepGoal(stepGoal))) &&
+    (version < 3 || isRecordOf(health, isHealthDay));
   if (!valid) throw new Error('This backup file is damaged, so nothing was changed.');
-  return version === 1 ? { app: 'beast-mode', version, createdAt, checks: checks! } : (data as Backup);
+  return {
+    app,
+    version,
+    createdAt,
+    checks: checks!,
+    ...(version >= 2 && { steps, stepGoal }),
+    ...(version >= 3 && { health }),
+  };
 }

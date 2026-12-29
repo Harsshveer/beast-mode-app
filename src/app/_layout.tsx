@@ -15,7 +15,7 @@ export default function Layout() {
     <ThemeProvider value={DarkTheme}>
       <StatusBar style="light" />
       <StoreProvider>
-        <NativeTabs tintColor={colors.gold}>
+        <NativeTabs tintColor={colors.volt}>
           <NativeTabs.Trigger name="index" contentStyle={black}>
             <NativeTabs.Trigger.Label>Today</NativeTabs.Trigger.Label>
             <NativeTabs.Trigger.Icon sf="checklist" />

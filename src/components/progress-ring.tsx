@@ -7,9 +7,9 @@ import { colors } from '@/theme';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
-type Props = { progress: number; size: number; width: number; children?: ReactNode };
+type Props = { color: string; progress: number; size: number; width: number; children?: ReactNode };
 
-export function ProgressRing({ progress, size, width, children }: Props) {
+export function ProgressRing({ color, progress, size, width, children }: Props) {
   const radius = (size - width) / 2;
   const length = 2 * Math.PI * radius;
   const shown = useSharedValue(progress);
@@ -32,7 +32,7 @@ export function ProgressRing({ progress, size, width, children }: Props) {
         <AnimatedCircle
           {...circle}
           animatedProps={animatedProps}
-          stroke={colors.gold}
+          stroke={color}
           strokeDasharray={length}
           strokeLinecap="round"
         />

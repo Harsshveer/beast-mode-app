@@ -1,8 +1,9 @@
 import { SymbolView, type SFSymbol } from 'expo-symbols';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
+import { Pop, Squish } from './motion';
 import type { ItemId } from '@/lib/checklist';
-import { colors } from '@/theme';
+import { colors, itemColors, soft } from '@/theme';
 
 type Look = { title: string; hint: string; icon: SFSymbol };
 
@@ -24,34 +25,36 @@ export function ChecklistRow({ item, done, rest, auto, onToggle }: Props) {
   const { title, icon, ...look } = rest ? REST : LOOKS[item];
   const hint = auto ?? look.hint;
   const locked = rest || auto !== undefined;
+  const color = itemColors[item];
   return (
-    <Pressable
+    <Squish
       accessibilityRole="checkbox"
       accessibilityState={{ checked: done, disabled: locked }}
       accessibilityLabel={`${title}. ${hint}`}
       disabled={locked}
       onPress={onToggle}
-      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+      style={styles.row}
     >
-      <View style={[styles.icon, done && styles.iconDone]}>
-        <SymbolView name={icon} size={22} tintColor={done ? colors.gold : colors.muted} />
+      <View style={[styles.icon, { backgroundColor: soft(color, done ? 0.32 : 0.14) }]}>
+        <SymbolView name={icon} size={22} tintColor={color} />
       </View>
       <View style={styles.words}>
         <Text style={styles.title}>{title}</Text>
         <Text style={styles.hint}>{hint}</Text>
       </View>
-      <SymbolView
-        name={done ? 'checkmark.circle.fill' : 'circle'}
-        size={30}
-        tintColor={done ? colors.gold : colors.muted}
-      />
-    </Pressable>
+      <Pop on={done}>
+        <SymbolView
+          name={done ? 'checkmark.circle.fill' : 'circle'}
+          size={32}
+          tintColor={done ? color : colors.muted}
+        />
+      </Pop>
+    </Squish>
   );
 }
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 68, paddingVertical: 10 },
-  pressed: { opacity: 0.6 },
   icon: {
     width: 44,
     height: 44,
@@ -59,9 +62,7 @@ const styles = StyleSheet.create({
     borderCurve: 'continuous',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.08)',
   },
-  iconDone: { backgroundColor: colors.goldSoft },
   words: { flex: 1 },
   title: { color: colors.text, fontSize: 19, fontWeight: '700' },
   hint: { color: colors.muted, fontSize: 15, marginTop: 1 },

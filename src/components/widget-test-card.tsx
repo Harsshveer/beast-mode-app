@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { AppState, StyleSheet, Text } from 'react-native';
 
 import { GlassCard } from './glass-card';
-import { GoldButton } from './gold-button';
+import { MainButton } from './main-button';
 import { colors } from '@/theme';
 import TestHomeWidget from '@/widgets/TestHomeWidget';
 import TestLockWidget from '@/widgets/TestLockWidget';
@@ -44,7 +44,7 @@ export function WidgetTestCard() {
     <GlassCard style={styles.card}>
       <Text style={styles.title}>Widget test: {count}</Text>
       <Text style={styles.body}>Only a test number. The real widgets come in Part 4.</Text>
-      <GoldButton label="+1" outline onPress={() => save(count + 1)} />
+      <MainButton label="+1" outline onPress={() => save(count + 1)} />
       <Text style={styles.small}>Storage: {storageInfo}</Text>
       {error && <Text style={[styles.small, { color: colors.error }]}>{error}</Text>}
     </GlassCard>

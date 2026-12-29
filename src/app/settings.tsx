@@ -6,19 +6,20 @@ import { useState } from 'react';
 import { Alert, StyleSheet, Text } from 'react-native';
 
 import { GlassCard } from '@/components/glass-card';
-import { GoldButton } from '@/components/gold-button';
+import { MainButton } from '@/components/main-button';
 import { Screen } from '@/components/screen';
 import { StepGoalCard } from '@/components/step-goal-card';
 import { WidgetTestCard } from '@/components/widget-test-card';
 import { makeBackup, readBackup } from '@/lib/backup';
 import { toDay } from '@/lib/days';
 import type { Data } from '@/lib/db';
+import { getHealthShortcut } from '@/lib/health-shortcut';
 import { useStore } from '@/lib/store';
 import { colors } from '@/theme';
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
-const countDays = ({ checks, steps }: Pick<Data, 'checks'> & Partial<Data>) => {
-  const days = new Set([...Object.keys(checks), ...Object.keys(steps ?? {})]).size;
+const countDays = ({ checks, steps, health }: Pick<Data, 'checks'> & Partial<Data>) => {
+  const days = new Set([...Object.keys(checks), ...Object.keys(steps ?? {}), ...Object.keys(health ?? {})]).size;
   return `${days} ${days === 1 ? 'day' : 'days'}`;
 };
 
@@ -66,7 +67,7 @@ export default function Settings() {
         });
       Alert.alert(
         'Replace the data on this iPhone?',
-        `Backup from ${toDay(new Date(backup.createdAt))} with ${countDays(backup)}. It replaces the ${countDays(data)} on this iPhone.${backup.steps ? '' : ' This older backup has no steps, so your steps stay as they are.'} This cannot be undone.`,
+        `Backup from ${toDay(new Date(backup.createdAt))} with ${countDays(backup)}. It replaces the ${countDays(data)} on this iPhone.${backup.health ? '' : ' This is an older backup: steps or Health data it does not have stay as they are.'} This cannot be undone.`,
         [
           { text: 'Cancel', style: 'cancel' },
           { text: 'Replace', style: 'destructive', onPress: replace },
@@ -81,11 +82,20 @@ export default function Settings() {
       <GlassCard style={styles.card}>
         <Text style={styles.title}>Backup</Text>
         <Text style={styles.body}>
-          {countDays(data)} saved, only on this iPhone. Deleting the app deletes them, so save a backup to the Files
-          app now and then.
+          {countDays(data)} saved, only on this iPhone. Deleting the app deletes them, so save a backup to the Files app
+          now and then.
         </Text>
-        <GoldButton label="Save a backup" onPress={backUp} disabled={busy} />
-        <GoldButton label="Restore a backup" outline onPress={restore} disabled={busy} />
+        <MainButton label="Save a backup" onPress={backUp} disabled={busy} />
+        <MainButton label="Restore a backup" outline onPress={restore} disabled={busy} />
+      </GlassCard>
+
+      <GlassCard style={styles.card}>
+        <Text style={styles.title}>Apple Health</Text>
+        <Text style={styles.body}>
+          A small Apple Shortcut reads steps, distance, calories, sleep and weight from Health and gives them to this
+          app. Add it once, then use Sync Health on the Today screen.
+        </Text>
+        <MainButton label="Get the shortcut" outline onPress={getHealthShortcut} />
       </GlassCard>
 
       <WidgetTestCard />

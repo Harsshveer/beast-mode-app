@@ -10,6 +10,7 @@ on:
         default: macos-26-intel
   push:
     branches: [main]
+    paths-ignore: ['health-shortcut/**', '**.md']
 
 permissions:
   contents: read
