@@ -1,0 +1,55 @@
+{
+  "expo": {
+    "name": "Beast Mode Test",
+    "slug": "beast-mode",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.harsshveer.beastmode",
+      "buildNumber": "1",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "plugins": [
+      [
+        "expo-widgets",
+        {
+          "bundleIdentifier": "com.harsshveer.beastmode.widgets",
+          "groupIdentifier": "group.com.harsshveer.beastmode",
+          "widgets": [
+            {
+              "name": "TestHomeWidget",
+              "displayName": "Beast Mode Test",
+              "description": "Home Screen test widget",
+              "ios": {
+                "supportedFamilies": [
+                  "systemSmall"
+                ],
+                "initialLayout": "./widgets/TestHomeWidget.tsx"
+              }
+            },
+            {
+              "name": "TestLockWidget",
+              "displayName": "Beast Mode Lock Test",
+              "description": "Lock Screen test widget",
+              "ios": {
+                "supportedFamilies": [
+                  "accessoryCircular",
+                  "accessoryRectangular"
+                ],
+                "initialLayout": "./widgets/TestLockWidget.tsx"
+              }
+            }
+          ]
+        }
+      ]
+    ],
+    "platforms": [
+      "ios"
+    ]
+  }
+}

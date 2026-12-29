@@ -1,0 +1,110 @@
+name: Build iPhone app
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-ios
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-26 # Expo SDK 58 needs Xcode 26.4 or newer
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install packages
+        run: npm ci
+
+      - name: Type check
+        run: npm run typecheck
+
+      - name: Generate iOS project
+        env:
+          EXPO_NO_TELEMETRY: 1
+        run: |
+          npx expo prebuild --platform ios --no-install
+          cd ios
+          pod install
+
+      - name: Build without an Apple certificate
+        env:
+          EXPO_NO_TELEMETRY: 1
+        run: |
+          set -o pipefail
+          WORKSPACE=$(ls -d ios/*.xcworkspace)
+          SCHEME=$(basename "$WORKSPACE" .xcworkspace)
+          xcodebuild build \
+            -workspace "$WORKSPACE" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            | tee xcodebuild.log | grep -E '^(===|\*\*)|error:|BUILD' || { tail -n 150 xcodebuild.log; exit 1; }
+
+      # An app built without signing loses its App Group request. A local ad-hoc
+      # signature (no Apple account) keeps it, so Sideloadly can see that the app
+      # and the widgets need to share storage.
+      - name: Package the .ipa
+        run: |
+          set -euo pipefail
+          APP=$(ls -d build/Build/Products/Release-iphoneos/*.app)
+          WIDGET=$(ls -d "$APP"/PlugIns/*.appex)
+          APP_GROUP=$(plutil -extract ExpoWidgetsAppGroupIdentifier raw "$APP/Info.plist")
+          test "$APP_GROUP" = "$(plutil -extract ExpoWidgetsAppGroupIdentifier raw "$WIDGET/Info.plist")"
+
+          /usr/libexec/PlistBuddy \
+            -c 'Add :com.apple.security.application-groups array' \
+            -c "Add :com.apple.security.application-groups:0 string $APP_GROUP" \
+            shared.entitlements
+
+          if [ -d "$APP/Frameworks" ]; then
+            find "$APP/Frameworks" -maxdepth 1 \( -name '*.framework' -o -name '*.dylib' \) \
+              -exec codesign --force --sign - {} \;
+          fi
+          codesign --force --sign - --entitlements shared.entitlements "$WIDGET"
+          codesign --force --sign - --entitlements shared.entitlements "$APP"
+
+          mkdir -p out/Payload
+          cp -R "$APP" out/Payload/
+          (cd out && zip -qry BeastModeTest.ipa Payload)
+
+      - name: Check the .ipa
+        run: |
+          set -euo pipefail
+          APP=$(ls -d out/Payload/*.app)
+          WIDGET=$(ls -d "$APP"/PlugIns/*.appex)
+          for BUNDLE in "$APP" "$WIDGET"; do
+            plutil -extract CFBundleIdentifier raw "$BUNDLE/Info.plist"
+            codesign -d --entitlements - --xml "$BUNDLE" 2>/dev/null | grep -q application-groups
+            lipo -archs "$BUNDLE/$(plutil -extract CFBundleExecutable raw "$BUNDLE/Info.plist")" | grep -q arm64
+          done
+          test -s "$APP/main.jsbundle"
+          REGISTRY=$(find "$WIDGET" -name ExpoWidgetsLayoutRegistry.json | head -1)
+          grep -q TestHomeWidget "$REGISTRY"
+          grep -q TestLockWidget "$REGISTRY"
+          ls -lh out/BeastModeTest.ipa
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: BeastModeTest
+          path: out/BeastModeTest.ipa
+          if-no-files-found: error
+          retention-days: 7
