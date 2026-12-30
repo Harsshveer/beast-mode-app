@@ -32,6 +32,7 @@ import {
   saveSync,
   saveWaterGoal,
   saveWeight,
+  saveWidgetTaps,
   startRun,
   undoDrink,
 } from './db.ts';
@@ -396,4 +397,26 @@ test('the newest weight is used', () => {
   saveWeight(db, '2026-12-20', 52);
   saveHealth(db, { steps: [], health: [{ day: TODAY, kind: 'heartRate', value: 70 }] });
   assert.equal(lastWeight(loadData(db).health), 52);
+});
+
+test('taps on a widget are saved once, damaged ones never', () => {
+  const { db } = open();
+  migrate(db);
+  saveWaterGoal(db, 1000, TODAY);
+  const taps = [
+    { at: 1000, day: TODAY, ml: 500 },
+    { at: 2000, day: TODAY, item: 'meals', done: true },
+    { at: 3000, day: TODAY, ml: 500 },
+    { at: 4000, day: TODAY, item: 'nonsense', done: true },
+    { at: 5000, day: TODAY, ml: -5 },
+    { at: 6000, day: 'today', ml: 250 },
+    null,
+  ];
+  assert.equal(saveWidgetTaps(db, taps), true);
+  assert.deepEqual(plain(loadData(db).water[TODAY]), [500, 500]);
+  assert.deepEqual([...loadChecks(db)[TODAY]!].sort(), ['meals', 'water']);
+  assert.equal(saveWidgetTaps(db, taps), false, 'reading the same taps again adds nothing');
+  assert.equal(saveWidgetTaps(db, [...taps, { at: 7000, day: TODAY, item: 'meals', done: false }]), true);
+  assert.deepEqual(plain(loadData(db).water[TODAY]), [500, 500]);
+  assert.deepEqual(loadChecks(db)[TODAY], ['water']);
 });

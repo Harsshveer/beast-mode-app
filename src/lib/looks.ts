@@ -1,6 +1,6 @@
 import type { SFSymbol } from 'expo-symbols';
 
-import { isRestItem, type ItemId } from './checklist';
+import { isRestItem, type ItemId } from './checklist.ts';
 
 type Look = { title: string; hint: string; icon: SFSymbol };
 

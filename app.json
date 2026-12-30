@@ -9,7 +9,7 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.harsshveer.beastmode",
-      "buildNumber": "9",
+      "buildNumber": "10",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }
@@ -22,21 +22,42 @@
           "groupIdentifier": "group.com.harsshveer.beastmode",
           "widgets": [
             {
-              "name": "TestHomeWidget",
-              "displayName": "Beast Mode Test",
-              "description": "Home Screen test widget",
+              "name": "BeastToday",
+              "displayName": "Today",
+              "description": "Steps, water, streak and your checklist.",
               "ios": {
-                "supportedFamilies": ["systemSmall"],
-                "initialLayout": "./src/widgets/TestHomeWidget.tsx"
+                "supportedFamilies": ["systemSmall", "systemMedium", "systemLarge"],
+                "contentMarginsDisabled": true,
+                "initialLayout": "./src/widgets/BeastToday.tsx"
               }
             },
             {
-              "name": "TestLockWidget",
-              "displayName": "Beast Mode Lock Test",
-              "description": "Lock Screen test widget",
+              "name": "BeastWater",
+              "displayName": "Water",
+              "description": "Tap for each drink and watch it fill up.",
               "ios": {
-                "supportedFamilies": ["accessoryCircular", "accessoryRectangular"],
-                "initialLayout": "./src/widgets/TestLockWidget.tsx"
+                "supportedFamilies": ["systemSmall", "systemMedium"],
+                "contentMarginsDisabled": true,
+                "initialLayout": "./src/widgets/BeastWater.tsx"
+              }
+            },
+            {
+              "name": "BeastRun",
+              "displayName": "Run",
+              "description": "Your week of runs. Tap to start the next one.",
+              "ios": {
+                "supportedFamilies": ["systemSmall", "systemMedium"],
+                "contentMarginsDisabled": true,
+                "initialLayout": "./src/widgets/BeastRun.tsx"
+              }
+            },
+            {
+              "name": "BeastLock",
+              "displayName": "Steps",
+              "description": "Steps, water and streak on the Lock Screen.",
+              "ios": {
+                "supportedFamilies": ["accessoryCircular", "accessoryRectangular", "accessoryInline"],
+                "initialLayout": "./src/widgets/BeastLock.tsx"
               }
             }
           ]

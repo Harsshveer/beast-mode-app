@@ -20,6 +20,7 @@ import {
   saveSync,
   saveWaterGoal,
   saveWeight,
+  saveWidgetTaps,
   undoDrink,
   type Data,
   type SyncState,
@@ -51,6 +52,8 @@ type Actions = {
   finishRun: () => Promise<number>;
   importRun: (run: Run) => number;
   removeRun: (id: number) => void;
+  // True when there was something new.
+  addWidgetTaps: (taps: unknown[]) => boolean;
   restore: (backup: Backup) => void;
   setSync: (change: Partial<Record<keyof SyncState, number>>) => void;
 };
@@ -121,6 +124,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       removeRun: (id) => {
         deleteRun(db, id);
         reload();
+      },
+      addWidgetTaps: (taps) => {
+        const fresh = saveWidgetTaps(db, taps);
+        if (fresh) reload();
+        return fresh;
       },
       restore: (backup) => {
         replaceData(db, backup);

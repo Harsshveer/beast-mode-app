@@ -1,37 +1,162 @@
-diff --git a/node_modules/expo-widgets/ios/Widgets/Utils.swift b/node_modules/expo-widgets/ios/Widgets/Utils.swift
-index 76b2199..5307e56 100644
---- a/node_modules/expo-widgets/ios/Widgets/Utils.swift
-+++ b/node_modules/expo-widgets/ios/Widgets/Utils.swift
-@@ -100,7 +100,8 @@ public func getWidgetEnvironment(environment: EnvironmentValues) -> [String: Any
-     "colorScheme": "\(environment.colorScheme)",
-     "isLuminanceReduced": environment.isLuminanceReduced,
-     "widgetRenderingMode": environment.widgetRenderingMode.description,
--    "showsWidgetLabel": environment.showsWidgetLabel
-+    "showsWidgetLabel": environment.showsWidgetLabel,
-+    "storageInfo": WidgetsStorage.info
-   ]
- 
-   if #available(iOS 17.0, *) {
-diff --git a/node_modules/expo-widgets/ios/WidgetsModule.swift b/node_modules/expo-widgets/ios/WidgetsModule.swift
-index 285136b..2bc6c8f 100644
---- a/node_modules/expo-widgets/ios/WidgetsModule.swift
-+++ b/node_modules/expo-widgets/ios/WidgetsModule.swift
-@@ -45,6 +45,10 @@ public final class WidgetsModule: Module {
-       pushToStartTokenObserverTask = nil
+diff --git a/node_modules/expo-widgets/ios/Widgets/AppIntent.swift b/node_modules/expo-widgets/ios/Widgets/AppIntent.swift
+index 1730fff..b382dfe 100644
+--- a/node_modules/expo-widgets/ios/Widgets/AppIntent.swift
++++ b/node_modules/expo-widgets/ios/Widgets/AppIntent.swift
+@@ -87,6 +87,12 @@ struct WidgetUserInteraction: AppIntent {
+       }
+       newTimeline[entryIndex] = newEntry
+       WidgetsStorage.set(newTimeline, forKey: "__expo_widgets_\(source)_timeline")
++      // Widgets that show the same data change together.
++      let shared = (newEntry["props"] as? [String: Any])?["shared"] as? [String] ?? []
++      for other in shared where other != source {
++        WidgetsStorage.set(newTimeline, forKey: "__expo_widgets_\(other)_timeline")
++        WidgetCenter.shared.reloadTimelines(ofKind: other)
++      }
      }
  
-+    Constant("storageInfo") { () -> String in
-+      WidgetsStorage.info
+     WidgetsEvents.shared.sendNotification(type: .userEvent, data: [
+diff --git a/node_modules/expo-widgets/ios/Widgets/EntryView.swift b/node_modules/expo-widgets/ios/Widgets/EntryView.swift
+index 638ee48..a05be5e 100644
+--- a/node_modules/expo-widgets/ios/Widgets/EntryView.swift
++++ b/node_modules/expo-widgets/ios/Widgets/EntryView.swift
+@@ -13,6 +13,7 @@ public struct WidgetsEntryView: View {
+   private var widgetEnvironment: [String: Any] {
+     var env: [String: Any] = getWidgetEnvironment(environment: environment)
+     env["timestamp"] = Int(entry.date.timeIntervalSince1970 * 1000)
++    env["widgetName"] = entry.name
+     return env
+   }
+ 
+diff --git a/node_modules/expo-widgets/ios/Widgets/TimelineProvider.swift b/node_modules/expo-widgets/ios/Widgets/TimelineProvider.swift
+index f339d98..5a302ca 100644
+--- a/node_modules/expo-widgets/ios/Widgets/TimelineProvider.swift
++++ b/node_modules/expo-widgets/ios/Widgets/TimelineProvider.swift
+@@ -8,31 +8,39 @@ public struct WidgetsTimelineProvider: TimelineProvider {
+   public func getSnapshot(
+     in context: Context, completion: @escaping @Sendable (WidgetsTimelineEntry) -> Void
+   ) {
+-    let groupIdentifier =
+-      Bundle.main.object(forInfoDictionaryKey: "ExpoWidgetsAppGroupIdentifier") as? String
+-    guard let groupIdentifier else {
+-      completion(WidgetsTimelineEntry(date: Date(), name: name, props: WidgetsLayoutRegistry.initialProps(for: name), entryIndex: nil))
+-      return
++    currentEntries(family: context.family) { entries in
++      completion(entries[0])
+     }
+-
+-    let entries = parseTimeline(identifier: groupIdentifier, name: name, family: context.family)
+-    completion(entries.first ?? WidgetsTimelineEntry(date: Date(), name: name, props: WidgetsLayoutRegistry.initialProps(for: name), entryIndex: nil))
+   }
+ 
+   public func getTimeline(
+     in context: Context,
+     completion: @escaping @Sendable (Timeline<WidgetsTimelineEntry>) -> Void
+   ) {
+-    let groupIdentifier =
+-      Bundle.main.object(forInfoDictionaryKey: "ExpoWidgetsAppGroupIdentifier") as? String
+-    guard let groupIdentifier else {
+-      fatalError("Could not get the app group identifier from Info.plist")
++    currentEntries(family: context.family) { entries in
++      // iOS decides the real moment, and allows a widget a limited number of these a day.
++      completion(Timeline(entries: entries, policy: .after(Date().addingTimeInterval(20 * 60))))
+     }
++  }
+ 
+-    let entries = parseTimeline(identifier: groupIdentifier, name: name, family: context.family)
+-
+-    let timeline = Timeline<WidgetsTimelineEntry>(entries: entries, policy: .atEnd)
+-    completion(timeline)
++  /// The newest data with today's steps, once for now and once for midnight, when a new day starts.
++  private func currentEntries(
++    family: WidgetFamily, completion: @escaping @Sendable ([WidgetsTimelineEntry]) -> Void
++  ) {
++    let name = self.name
++    let saved = parseTimeline(identifier: WidgetsStorage.appGroupIdentifier ?? "", name: name, family: family).last
++    TodaySteps.read { live in
++      var props = saved?.props ?? WidgetsLayoutRegistry.initialProps(for: name) ?? [:]
++      if let live {
++        props["live"] = live
++      }
++      let now = Date()
++      let today = Calendar.current.startOfDay(for: now)
++      let midnight = Calendar.current.date(byAdding: .day, value: 1, to: today) ?? now.addingTimeInterval(86400)
++      completion([now, midnight].map { date in
++        WidgetsTimelineEntry(date: date, name: name, props: props, entryIndex: saved?.entryIndex)
++      })
++    }
+   }
+ 
+   public typealias Entry = WidgetsTimelineEntry
+diff --git a/node_modules/expo-widgets/ios/Widgets/TodaySteps.swift b/node_modules/expo-widgets/ios/Widgets/TodaySteps.swift
+new file mode 100644
+index 0000000..43799fe
+--- /dev/null
++++ b/node_modules/expo-widgets/ios/Widgets/TodaySteps.swift
+@@ -0,0 +1,59 @@
++import CoreMotion
++import Foundation
++
++/// Today's steps, read by the widget itself, so they are right without opening the app.
++/// Gives nil when the iPhone does not let the widget read them. Then the app's last number stays.
++enum TodaySteps {
++  private static let pedometer = CMPedometer()
++
++  static func read(_ completion: @escaping @Sendable ([String: Any]?) -> Void) {
++    let status = CMPedometer.authorizationStatus()
++    // Without the usage text iOS would stop the widget.
++    guard Bundle.main.object(forInfoDictionaryKey: "NSMotionUsageDescription") != nil,
++          CMPedometer.isStepCountingAvailable(),
++          status != .denied, status != .restricted else {
++      completion(nil)
++      return
 +    }
 +
-     Constant("widgetsDirectory") { () -> String? in
-       guard let appGroupIdentifier = WidgetsStorage.appGroupIdentifier,
-             let containerUrl = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupIdentifier) else {
++    let answer = FirstAnswer(completion)
++    let now = Date()
++    pedometer.queryPedometerData(from: Calendar.current.startOfDay(for: now), to: now) { data, _ in
++      guard let data else {
++        answer.give(nil)
++        return
++      }
++      answer.give([
++        "day": dayKey(now),
++        "steps": data.numberOfSteps.intValue,
++        "at": Int(now.timeIntervalSince1970 * 1000)
++      ])
++    }
++    // A widget must always get its timeline, so never wait forever.
++    DispatchQueue.global().asyncAfter(deadline: .now() + 4) {
++      answer.give(nil)
++    }
++  }
++
++  private static func dayKey(_ date: Date) -> String {
++    let parts = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: date)
++    return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
++  }
++}
++
++private final class FirstAnswer: @unchecked Sendable {
++  private let lock = NSLock()
++  private var completion: (@Sendable ([String: Any]?) -> Void)?
++
++  init(_ completion: @escaping @Sendable ([String: Any]?) -> Void) {
++    self.completion = completion
++  }
++
++  func give(_ value: [String: Any]?) {
++    lock.lock()
++    let waiting = completion
++    completion = nil
++    lock.unlock()
++    waiting?(value)
++  }
++}
 diff --git a/node_modules/expo-widgets/ios/WidgetsStorage.swift b/node_modules/expo-widgets/ios/WidgetsStorage.swift
-index 86f9d6c..7695904 100644
+index 86f9d6c..0305abb 100644
 --- a/node_modules/expo-widgets/ios/WidgetsStorage.swift
 +++ b/node_modules/expo-widgets/ios/WidgetsStorage.swift
-@@ -1,58 +1,148 @@
+@@ -1,58 +1,125 @@
 +import Foundation
 +import Security
 +
@@ -52,19 +177,6 @@ index 86f9d6c..7695904 100644
 +      return nil
 +    }
 +    return UserDefaults(suiteName: appGroupIdentifier)
-+  }()
-+
-+  /// Short description of the storage in use, shown on the test screens.
-+  public static let info: String = {
-+    if defaults != nil {
-+      return "App Group"
-+    }
-+    let probe = "__storage_probe"
-+    let status = KeychainStorage.set(Data([1]), forKey: probe)
-+    guard status == errSecSuccess else {
-+      return "Keychain error \(status)"
-+    }
-+    return "Keychain \(KeychainStorage.accessGroup(forKey: probe) ?? "no group")"
 +  }()
  
 -    defaults.set(value, forKey: key)
@@ -190,16 +302,6 @@ index 86f9d6c..7695904 100644
 +      return nil
 +    }
 +    return result as? Data
-+  }
-+
-+  static func accessGroup(forKey key: String) -> String? {
-+    var request = query(key)
-+    request[kSecReturnAttributes as String] = true
-+    var result: CFTypeRef?
-+    guard SecItemCopyMatching(request as CFDictionary, &result) == errSecSuccess else {
-+      return nil
-+    }
-+    return (result as? [String: Any])?[kSecAttrAccessGroup as String] as? String
 +  }
  
 -    defaults.removeObject(forKey: key)

@@ -1,12 +1,14 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { isItemId, type Checks, type ItemId } from './checklist.ts';
+import { isDay } from './days.ts';
 import { SLEEP_GOAL_HOURS, TOTALS, type Health, type HealthImport, type HealthKind } from './health.ts';
 import { isPlace, type Place } from './journey.ts';
 import { summaryOf, type Point, type Run, type RunSummary, type Sport } from './run.ts';
 import { isStepGoal, STEP_GOAL, type StepDay, type StepReading, type Steps } from './steps.ts';
 import { isFeel, type Feel, type Feels } from './stress.ts';
-import { isWaterGoal, WATER_GOAL, waterOf, type Water } from './water.ts';
+import { isDrink, isWaterGoal, WATER_GOAL, waterOf, type Water } from './water.ts';
+import type { WidgetTap } from './widget-data.ts';
 
 export type Db = Pick<SQLiteDatabase, 'execSync' | 'runSync' | 'getAllSync' | 'getFirstSync' | 'withTransactionSync'>;
 
@@ -190,25 +192,50 @@ function drankEnough(db: Db, day: string): boolean {
 
 // Reaching the goal ticks Water. Undoing the drink that reached it takes that tick away again.
 function changeWater(db: Db, day: string, change: () => void) {
-  db.withTransactionSync(() => {
-    const before = drankEnough(db, day);
-    change();
-    const after = drankEnough(db, day);
-    if (before !== after) saveCheck(db, day, 'water', after);
-  });
+  const before = drankEnough(db, day);
+  change();
+  const after = drankEnough(db, day);
+  if (before !== after) saveCheck(db, day, 'water', after);
 }
 
-export const addDrink = (db: Db, day: string, ml: number) =>
+const putDrink = (db: Db, day: string, ml: number) =>
   changeWater(db, day, () => db.runSync('INSERT INTO water (day, ml) VALUES (?, ?)', day, ml));
 
+export const addDrink = (db: Db, day: string, ml: number) => db.withTransactionSync(() => putDrink(db, day, ml));
+
 export const undoDrink = (db: Db, day: string) =>
-  changeWater(db, day, () => db.runSync('DELETE FROM water WHERE id = (SELECT max(id) FROM water WHERE day = ?)', day));
+  db.withTransactionSync(() =>
+    changeWater(db, day, () =>
+      db.runSync('DELETE FROM water WHERE id = (SELECT max(id) FROM water WHERE day = ?)', day),
+    ),
+  );
 
 export function saveWaterGoal(db: Db, goal: number, today: string) {
   db.withTransactionSync(() => {
     putSetting(db, 'waterGoal', goal);
     if (drankEnough(db, today)) saveCheck(db, today, 'water', true);
   });
+}
+
+const isTap = (value: unknown): value is WidgetTap => {
+  const tap = value as Partial<{ at: unknown; day: unknown; ml: unknown; item: unknown; done: unknown }> | null;
+  if (typeof tap?.at !== 'number' || !isDay(tap.day)) return false;
+  return isDrink(tap.ml) || (isItemId(tap.item) && typeof tap.done === 'boolean');
+};
+
+// Saves what was tapped on a widget. A tap stays in the widget until the app writes new data there,
+// so the time of the last saved one keeps it from being counted twice.
+export function saveWidgetTaps(db: Db, taps: unknown[]): boolean {
+  const last = Number(getSetting(db, 'widget.tap') ?? 0);
+  const fresh = taps.filter(isTap).filter(({ at }) => at > last);
+  db.withTransactionSync(() => {
+    for (const tap of fresh) {
+      if ('ml' in tap) putDrink(db, tap.day, tap.ml);
+      else saveCheck(db, tap.day, tap.item, tap.done);
+      putSetting(db, 'widget.tap', tap.at);
+    }
+  });
+  return fresh.length > 0;
 }
 
 export const saveFeel = (db: Db, day: string, feel: Feel) =>

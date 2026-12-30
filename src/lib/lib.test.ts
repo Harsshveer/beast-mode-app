@@ -11,6 +11,7 @@ import type { Run } from './run.ts';
 import { dayRange, readableDays } from './steps.ts';
 import { stressOf } from './stress.ts';
 import { litres, waterOf } from './water.ts';
+import { dotsOf, widgetProps } from './widget-data.ts';
 
 const NOON = Date.UTC(2026, 11, 29, 12);
 const RUN: Run = {
@@ -348,4 +349,46 @@ test('stress waits for enough usual days, then compares with them', () => {
   assert.equal(level(days([50, 52, 48, 51, 49, 50], [60, 61, 59, 60, 60, 72])), 'High');
   const old = days([50, 52, 48, 51, 49, 50]);
   assert.deepEqual(stressOf(old, '2027-01-02'), { level: null, known: 5 }, 'old values are not news');
+});
+
+test('the drawn way becomes a few evenly spaced dots', () => {
+  assert.deepEqual(dotsOf([]), []);
+  assert.deepEqual(dotsOf([[[5, 5]]]), [], 'one place is no way');
+  const square: [number, number][] = [
+    [0, 0],
+    [100, 0],
+    [100, 100],
+    [0, 100],
+    [0, 0],
+  ];
+  const dots = dotsOf([square]);
+  assert.ok(dots.length > 35 && dots.length <= 46, `${dots.length} dots`);
+  for (let i = 1; i < dots.length; i += 1) {
+    const step = Math.hypot(dots[i][0] - dots[i - 1][0], dots[i][1] - dots[i - 1][1]);
+    assert.ok(step < 11, `gap of ${step}`);
+  }
+});
+
+test('widgets get a week without unknown values', () => {
+  const today = '2026-12-29';
+  const data = {
+    checks: { '2026-12-28': first(6), [today]: first(2) },
+    steps: { [today]: { steps: 4200, goal: 8000, meters: null } },
+    stepGoal: 8000,
+    health: {},
+    water: { [today]: [250, 500] },
+    waterGoal: 2000,
+    runs: [],
+  } as unknown as Parameters<typeof widgetProps>[0];
+  const props = widgetProps(data, today, NOON);
+  assert.deepEqual(
+    Object.keys(props.days),
+    [6, 5, 4, 3, 2, 1, 0].map((ago) => addDays(today, -ago)),
+  );
+  assert.deepEqual(props.days[today], { done: first(2), water: 750, steps: 4200 });
+  assert.deepEqual(props.streak, { day: '2026-12-28', days: 1 });
+  // The shared storage refuses null, and a missing value must not look like 0.
+  assert.equal(JSON.stringify(props).includes('null'), false);
+  assert.equal('steps' in props.days['2026-12-28'], false);
+  assert.equal('lastRun' in props, false);
 });

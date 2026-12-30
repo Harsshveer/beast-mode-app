@@ -81,6 +81,11 @@ jobs:
           APP_GROUP=$(plutil -extract ExpoWidgetsAppGroupIdentifier raw "$APP/Info.plist")
           test "$APP_GROUP" = "$(plutil -extract ExpoWidgetsAppGroupIdentifier raw "$WIDGET/Info.plist")"
 
+          # The widget counts today's steps itself, so it needs the same text as the app, and a picture.
+          plutil -insert NSMotionUsageDescription -string \
+            "$(plutil -extract NSMotionUsageDescription raw "$APP/Info.plist")" "$WIDGET/Info.plist"
+          cp assets/widget/WidgetScene.png "$WIDGET/"
+
           /usr/libexec/PlistBuddy \
             -c 'Add :com.apple.security.application-groups array' \
             -c "Add :com.apple.security.application-groups:0 string $APP_GROUP" \
@@ -115,8 +120,14 @@ jobs:
           # The distance comes from patches/expo-sensors, so make sure the patched code was built.
           grep -rq distanceInMeters "$APP/$(plutil -extract CFBundleExecutable raw "$APP/Info.plist")" "$APP/Frameworks"
           REGISTRY=$(find "$WIDGET" -name ExpoWidgetsLayoutRegistry.json | head -1)
-          grep -q TestHomeWidget "$REGISTRY"
-          grep -q TestLockWidget "$REGISTRY"
+          for NAME in BeastToday BeastWater BeastRun BeastLock; do
+            # The starting data too, or a widget added before the app is opened would be empty.
+            plutil -extract "widgets.$NAME.initialProps.needed" raw "$REGISTRY"
+          done
+          plutil -extract NSMotionUsageDescription raw "$WIDGET/Info.plist"
+          test -s "$WIDGET/WidgetScene.png"
+          # From patches/expo-widgets: the widget reads the steps.
+          grep -rq numberOfSteps "$WIDGET" "$APP/Frameworks"
           ls -lh out/BeastMode.ipa
 
       # A short network problem on the Mac must not waste a 45 minute build, so try three times.

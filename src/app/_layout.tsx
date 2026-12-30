@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useKeepTracking } from '@/lib/run-tracker';
 import { StoreProvider } from '@/lib/store';
 import { useHealthSync } from '@/lib/use-health-sync';
+import { useWidgets } from '@/lib/use-widgets';
 import { colors } from '@/theme';
 
 // Shows what went wrong instead of closing the app.
@@ -14,6 +15,7 @@ export const unstable_settings = { anchor: '(tabs)' };
 function Background() {
   useHealthSync();
   useKeepTracking();
+  useWidgets();
   return null;
 }
 

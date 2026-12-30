@@ -9,7 +9,6 @@ import { GlassCard } from '@/components/glass-card';
 import { GoalCard } from '@/components/goal-card';
 import { MainButton } from '@/components/main-button';
 import { Screen } from '@/components/screen';
-import { WidgetTestCard } from '@/components/widget-test-card';
 import { makeBackup, readBackup } from '@/lib/backup';
 import { toDay } from '@/lib/days';
 import { loadAllRuns, type FullData } from '@/lib/db';
@@ -121,7 +120,17 @@ export default function Settings() {
         <MainButton label="Restore a backup" outline onPress={restore} disabled={busy} />
       </GlassCard>
 
-      <WidgetTestCard />
+      <GlassCard style={styles.card}>
+        <Text style={type.title}>Widgets</Text>
+        <Text style={type.body}>
+          Home Screen: hold an empty spot, then Edit, Add Widget, Beast Mode. Swipe there to choose Today, Water or Run,
+          and the size.
+        </Text>
+        <Text style={type.body}>
+          Lock Screen: hold it, then Customise, and tap the place for widgets. The water and tick buttons work on the
+          widget itself.
+        </Text>
+      </GlassCard>
 
       <Text style={styles.version}>
         Version {Constants.expoConfig?.version}, build {Constants.expoConfig?.ios?.buildNumber}
