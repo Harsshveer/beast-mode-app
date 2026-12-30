@@ -7,9 +7,16 @@ import { addDays, isDay, toDay } from './days.ts';
 import { average, didText, lastDays, lastWeeks, monthOf, progressGrid } from './history.ts';
 import { isHealthUrl, latestWith, readHealthUrl, type Health } from './health.ts';
 import { isPlace, journeyOf } from './journey.ts';
+import type { Run } from './run.ts';
 import { dayRange, readableDays } from './steps.ts';
 import { stressOf } from './stress.ts';
 import { litres, waterOf } from './water.ts';
+
+const NOON = Date.UTC(2026, 11, 29, 12);
+const RUN: Run = {
+  ...{ sport: 'run', source: 'app', weightKg: null },
+  parts: [{ started: NOON, ended: NOON + 9000, points: [[NOON + 1000, 10, -40, 3.5]] }],
+};
 
 // 2026-12-27 is a Sunday.
 const first = (count: number): ItemId[] => ITEM_IDS.slice(0, count);
@@ -64,11 +71,12 @@ test('a backup comes back the same', () => {
     waterGoal: 2250,
     feels: { '2026-12-29': 2 as const },
     place: { name: 'Station', km: 3 },
+    runs: [RUN],
   };
   const backup = readBackup(makeBackup(data, new Date('2026-12-29T10:00:00Z')));
   const { app, version, createdAt, ...rest } = backup;
   assert.deepEqual(rest, data);
-  assert.deepEqual([app, version, createdAt], ['beast-mode', 5, '2026-12-29T10:00:00.000Z']);
+  assert.deepEqual([app, version, createdAt], ['beast-mode', 6, '2026-12-29T10:00:00.000Z']);
   assert.equal(readBackup(makeBackup({ ...data, place: null }, new Date())).place, null);
   assert.equal(backup.createdAt, '2026-12-29T10:00:00.000Z');
 });
@@ -80,7 +88,7 @@ test('bad backup files are refused', () => {
   assert.throws(() => readBackup('hello'), /not a Beast Mode backup/);
   assert.throws(() => readBackup('null'), /not a Beast Mode backup/);
   assert.throws(() => readBackup(file({ app: 'other' })), /not a Beast Mode backup/);
-  assert.throws(() => readBackup(file({ version: 6 })), /newer version/);
+  assert.throws(() => readBackup(file({ version: 7 })), /newer version/);
   const damaged = [[], null, { '2026-02-30': [] }, { '2026-12-29': ['eggs'] }, { '2026-12-29': 'water' }];
   for (const checks of damaged) assert.throws(() => readBackup(file({ checks })), /damaged/);
   assert.throws(() => readBackup(file({ createdAt: 'yesterday' })), /damaged/);
@@ -276,6 +284,11 @@ test('bad water, feelings and places in a backup are refused', () => {
     assert.throws(() => readBackup(file(bad)), /damaged/);
   }
   assert.equal(readBackup(file({ version: 4 })).water, undefined);
+  assert.equal(readBackup(file({})).runs, undefined);
+  assert.deepEqual(readBackup(file({ version: 6, runs: [RUN] })).runs, [RUN]);
+  for (const runs of [undefined, {}, [null], [{ ...RUN, parts: [] }]]) {
+    assert.throws(() => readBackup(file({ version: 6, runs })), /damaged/);
+  }
 });
 
 test('water adds the taps and what another app logged', () => {

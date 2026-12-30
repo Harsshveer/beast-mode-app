@@ -10,6 +10,7 @@ import { JourneyCard } from '@/components/journey-card';
 import { MonthCard } from '@/components/month-card';
 import { Rise } from '@/components/motion';
 import { Screen } from '@/components/screen';
+import { Zoom } from '@/components/zoom';
 import { doneItems, ITEM_IDS } from '@/lib/checklist';
 import { addDays, toDate } from '@/lib/days';
 import { average, didText, lastDays, lastWeeks, monthOf, progressGrid } from '@/lib/history';
@@ -101,7 +102,7 @@ export default function Progress() {
                   ? litres(data.waterGoal)
                   : hint;
             return (
-              <View key={item} accessible style={styles.row}>
+              <Zoom key={item} href={`/detail/${item}`} arrow={false} style={styles.row}>
                 <SymbolView name={icon} size={22} tintColor={isDone ? colors.green : colors.muted} />
                 <View style={styles.words}>
                   <Text style={type.title}>{title}</Text>
@@ -113,7 +114,7 @@ export default function Progress() {
                   size={26}
                   tintColor={isDone ? colors.green : colors.muted}
                 />
-              </View>
+              </Zoom>
             );
           })}
         </GlassCard>

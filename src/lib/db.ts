@@ -3,11 +3,12 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import { isItemId, type Checks, type ItemId } from './checklist.ts';
 import { SLEEP_GOAL_HOURS, TOTALS, type Health, type HealthImport, type HealthKind } from './health.ts';
 import { isPlace, type Place } from './journey.ts';
+import { summaryOf, type Point, type Run, type RunSummary, type Sport } from './run.ts';
 import { isStepGoal, STEP_GOAL, type StepDay, type StepReading, type Steps } from './steps.ts';
 import { isFeel, type Feel, type Feels } from './stress.ts';
 import { isWaterGoal, WATER_GOAL, waterOf, type Water } from './water.ts';
 
-type Db = Pick<SQLiteDatabase, 'execSync' | 'runSync' | 'getAllSync' | 'getFirstSync' | 'withTransactionSync'>;
+export type Db = Pick<SQLiteDatabase, 'execSync' | 'runSync' | 'getAllSync' | 'getFirstSync' | 'withTransactionSync'>;
 
 export type Data = {
   checks: Checks;
@@ -18,6 +19,8 @@ export type Data = {
   waterGoal: number;
   feels: Feels;
   place: Place | null;
+  // Newest first, without the places. A run still being recorded is not in here.
+  runs: RunSummary[];
 };
 
 // Only ever add to the end: each phone runs the steps it has not run yet, so updates keep the data.
@@ -28,6 +31,10 @@ const MIGRATIONS = [
   'CREATE TABLE health (day TEXT NOT NULL, kind TEXT NOT NULL, value REAL NOT NULL, PRIMARY KEY (day, kind)) WITHOUT ROWID',
   `CREATE TABLE water (id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT NOT NULL, ml INTEGER NOT NULL);
    CREATE TABLE feels (day TEXT PRIMARY KEY NOT NULL, feel INTEGER NOT NULL) WITHOUT ROWID;`,
+  // A run without a summary is still being recorded. A part without an end is running now.
+  `CREATE TABLE runs (id INTEGER PRIMARY KEY AUTOINCREMENT, sport TEXT NOT NULL, source TEXT NOT NULL, weightKg REAL, summary TEXT);
+   CREATE TABLE run_parts (run INTEGER NOT NULL, part INTEGER NOT NULL, started INTEGER NOT NULL, ended INTEGER, PRIMARY KEY (run, part)) WITHOUT ROWID;
+   CREATE TABLE run_points (run INTEGER NOT NULL, part INTEGER NOT NULL, t INTEGER NOT NULL, lat REAL NOT NULL, lon REAL NOT NULL, alt REAL, PRIMARY KEY (run, part, t)) WITHOUT ROWID;`,
 ];
 
 export function migrate(db: Db) {
@@ -75,6 +82,7 @@ export function loadData(db: Db): Data {
     waterGoal: loadWaterGoal(db),
     feels,
     place: loadPlace(db),
+    runs: loadRuns(db),
   };
 }
 
@@ -247,9 +255,159 @@ export function saveSync(db: Db, change: Partial<Record<keyof SyncState, number>
   });
 }
 
+// The newest weight, however old it is.
+export const lastWeight = (health: Health): number | null =>
+  Object.keys(health)
+    .sort()
+    .map((day) => health[day].weightKg)
+    .findLast((kg) => kg !== undefined) ?? null;
+
+export const saveWeight = (db: Db, day: string, kg: number) =>
+  saveHealth(db, { steps: [], health: [{ day, kind: 'weightKg', value: kg }] });
+
+type RunRow = { id: number; sport: Sport; source: Run['source']; weightKg: number | null; summary: string | null };
+
+function loadRuns(db: Db): RunSummary[] {
+  return db
+    .getAllSync<RunRow>('SELECT * FROM runs WHERE summary IS NOT NULL')
+    .map(({ summary, ...run }) => ({ ...JSON.parse(summary!), ...run }))
+    .sort((a, b) => b.started - a.started);
+}
+
+export function loadRun(db: Db, id: number): Run | null {
+  const run = db.getFirstSync<RunRow>('SELECT * FROM runs WHERE id = ?', id);
+  if (!run) return null;
+  const parts = db
+    .getAllSync<{ started: number; ended: number | null }>(
+      'SELECT started, ended FROM run_parts WHERE run = ? ORDER BY part',
+      id,
+    )
+    .map((part) => ({ started: part.started, ended: part.ended, points: [] as Point[] }));
+  for (const { part, t, lat, lon, alt } of db.getAllSync<{
+    part: number;
+    t: number;
+    lat: number;
+    lon: number;
+    alt: number | null;
+  }>('SELECT part, t, lat, lon, alt FROM run_points WHERE run = ? ORDER BY part, t', id)) {
+    parts[part].points.push([t, lat, lon, alt]);
+  }
+  return { sport: run.sport, source: run.source, weightKg: run.weightKg, parts };
+}
+
+export const loadAllRuns = (db: Db): Run[] =>
+  db
+    .getAllSync<{ id: number }>('SELECT id FROM runs WHERE summary IS NOT NULL ORDER BY id')
+    .map(({ id }) => loadRun(db, id)!);
+
+const putPoint = (db: Db, run: number, part: number, [t, lat, lon, alt]: Point) =>
+  db.runSync(
+    'INSERT INTO run_points (run, part, t, lat, lon, alt) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING',
+    run,
+    part,
+    t,
+    lat,
+    lon,
+    alt,
+  );
+
+function putRun(db: Db, run: Run): number {
+  const id = db.runSync(
+    'INSERT INTO runs (sport, source, weightKg, summary) VALUES (?, ?, ?, ?)',
+    run.sport,
+    run.source,
+    run.weightKg,
+    JSON.stringify(summaryOf(run)),
+  ).lastInsertRowId;
+  run.parts.forEach(({ started, ended, points }, part) => {
+    db.runSync('INSERT INTO run_parts (run, part, started, ended) VALUES (?, ?, ?, ?)', id, part, started, ended);
+    for (const point of points) putPoint(db, id, part, point);
+  });
+  return id;
+}
+
+export function addRun(db: Db, run: Run): number {
+  const started = run.parts[0].started;
+  if (loadRuns(db).some((saved) => saved.started === started)) throw new Error('This run is already saved.');
+  let id = 0;
+  db.withTransactionSync(() => {
+    id = putRun(db, run);
+  });
+  return id;
+}
+
+function dropRun(db: Db, id: number) {
+  for (const table of ['run_points', 'run_parts']) db.runSync(`DELETE FROM ${table} WHERE run = ?`, id);
+  db.runSync('DELETE FROM runs WHERE id = ?', id);
+}
+
+export const deleteRun = (db: Db, id: number) => db.withTransactionSync(() => dropRun(db, id));
+
+// The run being recorded now, if there is one. Paused means that its last part has ended.
+export type ActiveRun = { id: number; part: number; started: number; paused: boolean };
+
+export function loadActive(db: Db): ActiveRun | null {
+  const row = db.getFirstSync<{ id: number; part: number; started: number; ended: number | null }>(
+    `SELECT id, part, started, ended FROM runs JOIN run_parts ON run = id WHERE summary IS NULL
+     ORDER BY id DESC, part DESC LIMIT 1`,
+  );
+  return row && { id: row.id, part: row.part, started: row.started, paused: row.ended !== null };
+}
+
+export function startRun(db: Db, sport: Sport, weightKg: number | null, now: number) {
+  if (loadActive(db)) throw new Error('A run is already being recorded.');
+  db.withTransactionSync(() => {
+    const id = db.runSync(
+      "INSERT INTO runs (sport, source, weightKg) VALUES (?, 'app', ?)",
+      sport,
+      weightKg,
+    ).lastInsertRowId;
+    db.runSync('INSERT INTO run_parts (run, part, started) VALUES (?, 0, ?)', id, now);
+  });
+}
+
+export function pauseRun(db: Db, now: number) {
+  const active = loadActive(db);
+  if (!active || active.paused) return;
+  const { id, part, started } = active;
+  db.runSync('UPDATE run_parts SET ended = ? WHERE run = ? AND part = ?', Math.max(now, started), id, part);
+}
+
+export function resumeRun(db: Db, now: number) {
+  const active = loadActive(db);
+  if (!active?.paused) return;
+  db.runSync('INSERT INTO run_parts (run, part, started) VALUES (?, ?, ?)', active.id, active.part + 1, now);
+}
+
+export function lastPoint(db: Db, { id, part }: ActiveRun): Point | undefined {
+  const row = db.getFirstSync<{ t: number; lat: number; lon: number; alt: number | null }>(
+    'SELECT t, lat, lon, alt FROM run_points WHERE run = ? AND part = ? ORDER BY t DESC LIMIT 1',
+    id,
+    part,
+  );
+  return row ? [row.t, row.lat, row.lon, row.alt] : undefined;
+}
+
+export const addPoint = (db: Db, { id, part }: ActiveRun, point: Point) => putPoint(db, id, part, point);
+
+// Closes the run and works out its totals once. Gives back its id.
+export function finishRun(db: Db, now: number): number {
+  const active = loadActive(db);
+  if (!active) throw new Error('No run is being recorded.');
+  db.withTransactionSync(() => {
+    pauseRun(db, now);
+    const summary = JSON.stringify(summaryOf(loadRun(db, active.id)!));
+    db.runSync('UPDATE runs SET summary = ? WHERE id = ?', summary, active.id);
+  });
+  return active.id;
+}
+
+// What a backup file holds: everything, with the full runs.
+export type FullData = Omit<Data, 'runs'> & { runs: Run[] };
+
 // All or nothing: if one row fails, the old data stays. Parts missing from an older backup are left alone.
-export function replaceData(db: Db, backup: { checks: Checks } & Partial<Data>) {
-  const { checks, steps, stepGoal, health, water, waterGoal, feels, place } = backup;
+export function replaceData(db: Db, backup: { checks: Checks } & Partial<FullData>) {
+  const { checks, steps, stepGoal, health, water, waterGoal, feels, place, runs } = backup;
   db.withTransactionSync(() => {
     db.runSync('DELETE FROM checks');
     for (const [day, items] of Object.entries(checks)) {
@@ -288,5 +446,10 @@ export function replaceData(db: Db, backup: { checks: Checks } & Partial<Data>) 
     if (stepGoal !== undefined) putStepGoal(db, stepGoal);
     if (waterGoal !== undefined) putSetting(db, 'waterGoal', waterGoal);
     if (place !== undefined) putPlace(db, place);
+    if (runs) {
+      const saved = db.getAllSync<{ id: number }>('SELECT id FROM runs WHERE summary IS NOT NULL');
+      for (const { id } of saved) dropRun(db, id);
+      for (const run of runs) putRun(db, run);
+    }
   });
 }

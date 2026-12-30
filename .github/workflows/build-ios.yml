@@ -6,8 +6,8 @@ on:
       runner:
         description: Which free GitHub Mac to use (try the other if one is busy)
         type: choice
-        options: [macos-26-intel, macos-26]
-        default: macos-26-intel
+        options: [macos-26, macos-26-intel]
+        default: macos-26
   push:
     branches: [main]
     paths-ignore: ['health-shortcut/**', '**.md']
@@ -16,13 +16,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: build-ios-${{ inputs.runner || 'macos-26-intel' }}
+  group: build-ios-${{ inputs.runner || 'macos-26' }}
   cancel-in-progress: true
 
 jobs:
   build:
     # Expo SDK 58 needs Xcode 26.4 or newer; both Mac types have 26.6.
-    runs-on: ${{ inputs.runner || 'macos-26-intel' }}
+    runs-on: ${{ inputs.runner || 'macos-26' }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
@@ -109,6 +109,9 @@ jobs:
           done
           test -s "$APP/main.jsbundle"
           plutil -extract NSMotionUsageDescription raw "$APP/Info.plist"
+          # A run must go on with the screen locked.
+          plutil -extract NSLocationWhenInUseUsageDescription raw "$APP/Info.plist"
+          plutil -extract UIBackgroundModes json -o - "$APP/Info.plist" | grep -q location
           # The distance comes from patches/expo-sensors, so make sure the patched code was built.
           grep -rq distanceInMeters "$APP/$(plutil -extract CFBundleExecutable raw "$APP/Info.plist")" "$APP/Frameworks"
           REGISTRY=$(find "$WIDGET" -name ExpoWidgetsLayoutRegistry.json | head -1)

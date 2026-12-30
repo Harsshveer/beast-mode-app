@@ -1,8 +1,7 @@
-import { DarkTheme, ThemeProvider } from 'expo-router';
-import { NativeTabs } from 'expo-router/native-tabs';
+import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 
-import { NextUp } from '@/components/next-up';
+import { useKeepTracking } from '@/lib/run-tracker';
 import { StoreProvider } from '@/lib/store';
 import { useHealthSync } from '@/lib/use-health-sync';
 import { colors } from '@/theme';
@@ -10,40 +9,39 @@ import { colors } from '@/theme';
 // Shows what went wrong instead of closing the app.
 export { ErrorBoundary } from 'expo-router';
 
-const black = { backgroundColor: colors.background };
+export const unstable_settings = { anchor: '(tabs)' };
 
-function HealthSync() {
+function Background() {
   useHealthSync();
+  useKeepTracking();
   return null;
 }
+
+// On a page with a big map a finger moves the map, so only the back button leaves it.
+const mapPage = { gestureEnabled: false };
 
 export default function Layout() {
   return (
     <ThemeProvider value={DarkTheme}>
       <StatusBar style="light" />
       <StoreProvider>
-        <HealthSync />
-        <NativeTabs tintColor={colors.green}>
-          <NativeTabs.Trigger name="index" contentStyle={black}>
-            <NativeTabs.Trigger.Label>Today</NativeTabs.Trigger.Label>
-            <NativeTabs.Trigger.Icon sf="checklist" />
-          </NativeTabs.Trigger>
-          <NativeTabs.Trigger name="body" contentStyle={black}>
-            <NativeTabs.Trigger.Label>Body</NativeTabs.Trigger.Label>
-            <NativeTabs.Trigger.Icon sf="heart.fill" />
-          </NativeTabs.Trigger>
-          <NativeTabs.Trigger name="progress" contentStyle={black}>
-            <NativeTabs.Trigger.Label>Progress</NativeTabs.Trigger.Label>
-            <NativeTabs.Trigger.Icon sf="chart.bar.fill" />
-          </NativeTabs.Trigger>
-          <NativeTabs.Trigger name="settings" contentStyle={black}>
-            <NativeTabs.Trigger.Label>Settings</NativeTabs.Trigger.Label>
-            <NativeTabs.Trigger.Icon sf="gearshape.fill" />
-          </NativeTabs.Trigger>
-          <NativeTabs.BottomAccessory>
-            <NextUp />
-          </NativeTabs.BottomAccessory>
-        </NativeTabs>
+        <Background />
+        <Stack
+          screenOptions={{
+            headerTransparent: true,
+            headerTitle: '',
+            headerBackButtonDisplayMode: 'minimal',
+            headerTintColor: colors.text,
+            contentStyle: { backgroundColor: colors.background },
+          }}
+        >
+          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+          <Stack.Screen name="detail/[id]" />
+          <Stack.Screen name="runs/index" />
+          <Stack.Screen name="runs/[id]" />
+          <Stack.Screen name="run" options={mapPage} />
+          <Stack.Screen name="map/[id]" options={mapPage} />
+        </Stack>
       </StoreProvider>
     </ThemeProvider>
   );

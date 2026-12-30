@@ -1,29 +1,30 @@
 import { isItemId, type Checks } from './checklist.ts';
 import { isDay } from './days.ts';
-import type { Data } from './db.ts';
+import type { FullData } from './db.ts';
 import { isHealthValue } from './health.ts';
 import { isPlace } from './journey.ts';
+import { isRun } from './run.ts';
 import { isStepGoal, type StepDay } from './steps.ts';
 import { isFeel } from './stress.ts';
 import { isDrink, isWaterGoal } from './water.ts';
 
 // Version 1 had only the checklist. Version 2 added steps, version 3 Apple Health, version 4 more kinds of it,
-// version 5 water, how the day felt, and the user's own place.
+// version 5 water, how the day felt, and the user's own place, version 6 runs with their maps.
 export type Backup = {
   app: 'beast-mode';
-  version: 1 | 2 | 3 | 4 | 5;
+  version: 1 | 2 | 3 | 4 | 5 | 6;
   createdAt: string;
   checks: Checks;
-} & Partial<Data>;
+} & Partial<FullData>;
 
-export function makeBackup(data: Data, now: Date): string {
+export function makeBackup(data: FullData, now: Date): string {
   const backup: Backup = {
     app: 'beast-mode',
-    version: 5,
+    version: 6,
     createdAt: now.toISOString(),
     ...data,
   };
-  return JSON.stringify(backup, null, 2);
+  return JSON.stringify(backup);
 }
 
 const isRecordOf = (value: unknown, isEntry: (entry: unknown) => boolean) =>
@@ -61,11 +62,11 @@ export function readBackup(text: string): Backup {
     throw new Error('This file is not a Beast Mode backup.');
   }
   if (data?.app !== 'beast-mode') throw new Error('This file is not a Beast Mode backup.');
-  if (![1, 2, 3, 4, 5].includes(data.version as number)) {
+  if (![1, 2, 3, 4, 5, 6].includes(data.version as number)) {
     throw new Error('This backup is from a newer version of the app. Update the app first.');
   }
 
-  const { app, version = 1, checks, createdAt, steps, stepGoal, health, water, waterGoal, feels, place } = data;
+  const { app, version = 1, checks, createdAt, steps, stepGoal, health, water, waterGoal, feels, place, runs } = data;
   const valid =
     typeof createdAt === 'string' &&
     !Number.isNaN(Date.parse(createdAt)) &&
@@ -76,7 +77,8 @@ export function readBackup(text: string): Backup {
       (isRecordOf(water, isDrinkList) &&
         isWaterGoal(waterGoal) &&
         isRecordOf(feels, isFeel) &&
-        (place === null || isPlace(place))));
+        (place === null || isPlace(place)))) &&
+    (version < 6 || (Array.isArray(runs) && runs.every(isRun)));
   if (!valid) throw new Error('This backup file is damaged, so nothing was changed.');
   return {
     app,
@@ -86,5 +88,6 @@ export function readBackup(text: string): Backup {
     ...(version >= 2 && { steps, stepGoal }),
     ...(version >= 3 && { health }),
     ...(version >= 5 && { water, waterGoal, feels, place }),
+    ...(version >= 6 && { runs }),
   };
 }

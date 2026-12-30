@@ -1,5 +1,4 @@
 import { SymbolView } from 'expo-symbols';
-import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Linking, StyleSheet, Text, View } from 'react-native';
 
@@ -10,11 +9,13 @@ import { Gauge } from '@/components/gauge';
 import { GlassCard } from '@/components/glass-card';
 import { ItemRing } from '@/components/item-ring';
 import { MainButton } from '@/components/main-button';
-import { Pulse, Rise, Squish } from '@/components/motion';
+import { Pulse, Rise } from '@/components/motion';
+import { RunCard } from '@/components/run-card';
 import { Screen } from '@/components/screen';
 import { StatTile } from '@/components/stat-tile';
 import { WaterCard } from '@/components/water-card';
 import { WeekCard } from '@/components/week-card';
+import { Zoom } from '@/components/zoom';
 import { currentStreak, doneItems, ITEM_IDS, ITEMS_NEEDED } from '@/lib/checklist';
 import { toDate } from '@/lib/days';
 import { hoursText, SLEEP_GOAL_HOURS } from '@/lib/health';
@@ -41,7 +42,6 @@ export default function Today() {
   const { data, addSteps } = useStore();
   const { checks, steps, stepGoal, health } = data;
   const { autoTick, toggle } = useTick();
-  const router = useRouter();
   const today = useToday();
   const counter = useStepCounter(today, addSteps);
   const [pastDay, setPastDay] = useState<string | null>(null);
@@ -78,11 +78,7 @@ export default function Today() {
         <Text style={type.heroStrong}>{left > 0 ? `${left} more and it counts.` : 'This day counts.'}</Text>
       </Text>
 
-      <Squish
-        accessibilityRole="button"
-        accessibilityHint="Opens your progress"
-        onPress={() => router.navigate('/progress')}
-      >
+      <Zoom href="/detail/steps" arrow={false}>
         <Gauge
           label="Steps"
           value={count ?? 0}
@@ -92,7 +88,7 @@ export default function Today() {
             count === null ? 'Not counted' : `${Math.round((count / goal) * 100)}% of ${withCommas(goal)}${distance}`
           }
         />
-      </Squish>
+      </Zoom>
 
       {counter.access === 'ask' && (
         <GlassCard style={styles.card}>
@@ -114,10 +110,20 @@ export default function Today() {
       <Rise order={0}>
         <Confetti day={day} on={left <= 0} />
         <View style={styles.tiles}>
-          <StatTile label="Checklist" value={`${done.length}/${ITEM_IDS.length}`} note={`${ITEMS_NEEDED} needed`}>
+          <StatTile
+            href="/detail/checklist"
+            label="Checklist"
+            value={`${done.length}/${ITEM_IDS.length}`}
+            note={`${ITEMS_NEEDED} needed`}
+          >
             <ItemRing done={done} size={56} width={8} />
           </StatTile>
-          <StatTile label="Sleep" value={sleep ? hoursText(sleep) : '–'} note={`Goal ${SLEEP_GOAL_HOURS}h`}>
+          <StatTile
+            href="/detail/sleep"
+            label="Sleep"
+            value={sleep ? hoursText(sleep) : '–'}
+            note={`Goal ${SLEEP_GOAL_HOURS}h`}
+          >
             <Dots
               filled={Math.floor(sleep ?? 0)}
               columns={2}
@@ -131,10 +137,16 @@ export default function Today() {
       </Rise>
 
       <Rise order={1}>
-        <WaterCard key={day} day={day} />
+        <RunCard today={today} />
       </Rise>
 
       <Rise order={2}>
+        <Zoom href="/detail/water" label="More about water">
+          <WaterCard key={day} day={day} />
+        </Zoom>
+      </Rise>
+
+      <Rise order={3}>
         <WeekCard
           checks={checks}
           today={today}
@@ -143,7 +155,7 @@ export default function Today() {
         />
       </Rise>
 
-      <Rise order={3}>
+      <Rise order={4}>
         <GlassCard>
           <Text accessibilityRole="header" style={[type.title, styles.listTitle]}>
             {pastDay ? longDate(pastDay) : 'Today'}

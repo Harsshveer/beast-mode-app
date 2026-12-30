@@ -8,10 +8,21 @@ import { test } from 'node:test';
 import type { Checks } from './checklist.ts';
 import {
   addDrink,
+  addPoint,
+  addRun,
+  deleteRun,
+  finishRun,
+  lastPoint,
+  lastWeight,
+  loadActive,
+  loadAllRuns,
   loadData,
+  loadRun,
   loadSync,
   migrate,
+  pauseRun,
   replaceData,
+  resumeRun,
   saveCheck,
   saveFeel,
   saveHealth,
@@ -20,8 +31,11 @@ import {
   saveSteps,
   saveSync,
   saveWaterGoal,
+  saveWeight,
+  startRun,
   undoDrink,
 } from './db.ts';
+import type { Point, Run } from './run.ts';
 
 const loadChecks = (db: Parameters<typeof migrate>[0]) => loadData(db).checks;
 
@@ -30,7 +44,9 @@ function open(path = ':memory:') {
   const sqlite = new DatabaseSync(path);
   const db = {
     execSync: (sql: string) => sqlite.exec(sql),
-    runSync: (sql: string, ...values: (string | number | null)[]) => sqlite.prepare(sql).run(...values),
+    runSync: (sql: string, ...values: (string | number | null)[]) => ({
+      lastInsertRowId: Number(sqlite.prepare(sql).run(...values).lastInsertRowid),
+    }),
     getAllSync: (sql: string, ...values: (string | number)[]) => sqlite.prepare(sql).all(...values),
     getFirstSync: (sql: string, ...values: (string | number)[]) => sqlite.prepare(sql).get(...values) ?? null,
     withTransactionSync: (task: () => void) => {
@@ -105,6 +121,26 @@ test('everything from build 7 stays after the water update', () => {
   assert.equal(loadSync(db).last, 5);
 });
 
+test('everything from build 8 stays after the run update', () => {
+  const { db } = open();
+  migrate(db);
+  for (const table of ['runs', 'run_parts', 'run_points']) db.execSync(`DROP TABLE ${table}`);
+  db.execSync('PRAGMA user_version = 4');
+  addDrink(db, TODAY, 500);
+  saveFeel(db, TODAY, 2);
+  savePlace(db, { name: 'Station', km: 4.5 });
+  saveSteps(db, walk(5000));
+  migrate(db);
+  const { water, feels, place, steps, runs } = loadData(db);
+  assert.deepEqual(plain([water, feels, place, runs]), [
+    { [TODAY]: [500] },
+    { [TODAY]: 2 },
+    { name: 'Station', km: 4.5 },
+    [],
+  ]);
+  assert.equal(steps[TODAY].steps, 5000);
+});
+
 test('ticks saved by the first version stay after the steps update', () => {
   const { db } = open();
   db.execSync('CREATE TABLE checks (day TEXT NOT NULL, item TEXT NOT NULL, PRIMARY KEY (day, item)) WITHOUT ROWID');
@@ -113,7 +149,7 @@ test('ticks saved by the first version stay after the steps update', () => {
   migrate(db);
   assert.deepEqual(loadData(db), {
     checks: { '2026-12-29': ['water'] },
-    ...{ steps: {}, stepGoal: 8000, health: {}, water: {}, waterGoal: 2000, feels: {}, place: null },
+    ...{ steps: {}, stepGoal: 8000, health: {}, water: {}, waterGoal: 2000, feels: {}, place: null, runs: [] },
   });
 });
 
@@ -167,7 +203,7 @@ test('restore brings steps back; an old backup without steps leaves them alone',
     place: { name: 'Station', km: 4.5 },
   };
   replaceData(db, full);
-  assert.deepEqual(JSON.parse(JSON.stringify(loadData(db))), full);
+  assert.deepEqual(JSON.parse(JSON.stringify(loadData(db))), { ...full, runs: [] });
 });
 
 test('Health data is never added to the step counter', () => {
@@ -278,4 +314,86 @@ test('a place and a feeling can be changed and removed', () => {
   assert.deepEqual([loadData(db).place, loadData(db).feels], [{ name: 'Station', km: 4.5 }, { [TODAY]: 1 }]);
   savePlace(db, null);
   assert.equal(loadData(db).place, null);
+});
+
+const T = Date.UTC(2026, 11, 30, 6);
+const at = (seconds: number, lat = 10): Point => [T + seconds * 1000, lat, -40, 100];
+const plain = (value: unknown) => JSON.parse(JSON.stringify(value));
+
+test('a run is recorded with a break, and survives closing the app in the middle', () => {
+  const path = join(mkdtempSync(join(tmpdir(), 'beast-')), 'test.db');
+  const before = open(path);
+  migrate(before.db);
+  assert.equal(loadActive(before.db), null);
+  startRun(before.db, 'run', 70, T);
+  assert.throws(() => startRun(before.db, 'run', 70, T), /already/);
+  addPoint(before.db, loadActive(before.db)!, at(1));
+  addPoint(before.db, loadActive(before.db)!, at(1));
+  addPoint(before.db, loadActive(before.db)!, at(60, 10.002));
+  assert.deepEqual(loadData(before.db).runs, [], 'not in the list before it is finished');
+  before.close();
+
+  const { db, close } = open(path);
+  migrate(db);
+  assert.deepEqual(lastPoint(db, loadActive(db)!), at(60, 10.002));
+  pauseRun(db, T + 70000);
+  pauseRun(db, T + 90000);
+  assert.equal(loadActive(db)!.paused, true);
+  resumeRun(db, T + 100000);
+  resumeRun(db, T + 101000);
+  assert.equal(lastPoint(db, loadActive(db)!), undefined, 'the way during the break is not counted');
+  addPoint(db, loadActive(db)!, at(101, 10.01));
+  addPoint(db, loadActive(db)!, at(130, 10.011));
+  const id = finishRun(db, T + 130000);
+  assert.equal(loadActive(db), null);
+  assert.throws(() => finishRun(db, T), /No run/);
+
+  const [run] = loadData(db).runs;
+  assert.deepEqual([run.id, run.sport, run.source, run.weightKg, run.started], [id, 'run', 'app', 70, T]);
+  assert.deepEqual([run.meters, run.movingMs], [334, 100000]);
+  assert.deepEqual(plain(loadRun(db, id)!.parts), [
+    { started: T, ended: T + 70000, points: [at(1), at(60, 10.002)] },
+    { started: T + 100000, ended: T + 130000, points: [at(101, 10.01), at(130, 10.011)] },
+  ]);
+  deleteRun(db, id);
+  assert.equal(loadRun(db, id), null);
+  assert.deepEqual(db.getAllSync('SELECT * FROM run_points'), []);
+  close();
+});
+
+test('the same run file is only added once, and runs come back from a backup', () => {
+  const { db } = open();
+  migrate(db);
+  const old: Run = {
+    sport: 'walk',
+    source: 'file',
+    weightKg: null,
+    parts: [{ started: T, ended: T + 9000, points: [at(1), at(9, 10.001)] }],
+  };
+  const later: Run = { ...old, parts: [{ started: T + 1e6, ended: T + 2e6, points: [] }] };
+  addRun(db, later);
+  addRun(db, old);
+  assert.throws(() => addRun(db, old), /already saved/);
+  assert.deepEqual(
+    loadData(db).runs.map(({ started }) => started),
+    [T + 1e6, T],
+  );
+  const saved = plain(loadAllRuns(db));
+  deleteRun(db, loadData(db).runs[0].id);
+  startRun(db, 'run', null, T + 3e6);
+  replaceData(db, { checks: {}, runs: saved });
+  assert.deepEqual(plain(loadAllRuns(db)), saved);
+  assert.equal(loadActive(db)!.started, T + 3e6, 'a run going on is not lost by a restore');
+  replaceData(db, { checks: {} });
+  assert.equal(loadData(db).runs.length, 2, 'an older backup leaves runs alone');
+});
+
+test('the newest weight is used', () => {
+  const { db } = open();
+  migrate(db);
+  assert.equal(lastWeight(loadData(db).health), null);
+  saveWeight(db, '2026-12-01', 51);
+  saveWeight(db, '2026-12-20', 52);
+  saveHealth(db, { steps: [], health: [{ day: TODAY, kind: 'heartRate', value: 70 }] });
+  assert.equal(lastWeight(loadData(db).health), 52);
 });

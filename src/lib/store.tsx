@@ -1,4 +1,3 @@
-import { openDatabaseSync } from 'expo-sqlite';
 import { createContext, use, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
 
@@ -7,9 +6,10 @@ import type { ItemId } from './checklist';
 import { addDays, toDate, toDay } from './days';
 import {
   addDrink,
+  addRun,
+  deleteRun,
   loadData,
   loadSync,
-  migrate,
   replaceData,
   saveCheck,
   saveFeel,
@@ -19,18 +19,21 @@ import {
   saveSteps,
   saveSync,
   saveWaterGoal,
+  saveWeight,
   undoDrink,
   type Data,
   type SyncState,
 } from './db';
+import { openDb } from './open-db';
 import type { HealthImport } from './health';
 import type { Place } from './journey';
+import type { Run } from './run';
+import { finishTracking } from './run-tracker';
 import type { StepReading } from './steps';
 import type { Feel } from './stress';
 
 function openStore() {
-  const db = openDatabaseSync('beast-mode.db');
-  migrate(db);
+  const db = openDb();
   return { db, saved: loadData(db), savedSync: loadSync(db) };
 }
 
@@ -44,6 +47,10 @@ type Actions = {
   setWaterGoal: (goal: number) => void;
   setFeel: (day: string, feel: Feel) => void;
   setPlace: (place: Place | null) => void;
+  setWeight: (day: string, kg: number) => void;
+  finishRun: () => Promise<number>;
+  importRun: (run: Run) => number;
+  removeRun: (id: number) => void;
   restore: (backup: Backup) => void;
   setSync: (change: Partial<Record<keyof SyncState, number>>) => void;
 };
@@ -95,6 +102,24 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       },
       setPlace: (place) => {
         savePlace(db, place);
+        reload();
+      },
+      setWeight: (day, kg) => {
+        saveWeight(db, day, kg);
+        reload();
+      },
+      finishRun: async () => {
+        const id = await finishTracking();
+        reload();
+        return id;
+      },
+      importRun: (run) => {
+        const id = addRun(db, run);
+        reload();
+        return id;
+      },
+      removeRun: (id) => {
+        deleteRun(db, id);
         reload();
       },
       restore: (backup) => {

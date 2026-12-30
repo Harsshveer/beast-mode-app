@@ -5,6 +5,7 @@ import { Alert, StyleSheet, Text, TextInput, View } from 'react-native';
 import { GlassCard } from './glass-card';
 import { MainButton } from './main-button';
 import { useRunning } from './motion';
+import { Zoom } from './zoom';
 import { addDays } from '@/lib/days';
 import type { Data } from '@/lib/db';
 import { isPlace, journeyOf } from '@/lib/journey';
@@ -60,17 +61,19 @@ export function JourneyCard({ data, today }: { data: Data; today: string }) {
 
   return (
     <GlassCard style={styles.card}>
-      <Text style={type.title}>How far is that?</Text>
-      {rows.map(({ label, km, part, text }) => (
-        <View key={label} accessible style={styles.trip}>
-          <View style={styles.header}>
-            <Text style={type.small}>{label}</Text>
-            <Text style={type.small}>{km.toFixed(1)} km</Text>
+      <Zoom href="/detail/distance" style={styles.trips}>
+        <Text style={type.title}>How far is that?</Text>
+        {rows.map(({ label, km, part, text }) => (
+          <View key={label} accessible style={styles.trip}>
+            <View style={styles.header}>
+              <Text style={type.small}>{label}</Text>
+              <Text style={type.small}>{km.toFixed(1)} km</Text>
+            </View>
+            <Road part={part} />
+            <Text style={[type.body, styles.text]}>{km > 0 ? `${text}.` : 'No distance measured yet.'}</Text>
           </View>
-          <Road part={part} />
-          <Text style={[type.body, styles.text]}>{km > 0 ? `${text}.` : 'No distance measured yet.'}</Text>
-        </View>
-      ))}
+        ))}
+      </Zoom>
 
       {form ? (
         <View style={styles.form}>
@@ -109,6 +112,7 @@ export function JourneyCard({ data, today }: { data: Data; today: string }) {
 
 const styles = StyleSheet.create({
   card: { gap: 20 },
+  trips: { gap: 20 },
   trip: { gap: 8 },
   header: { flexDirection: 'row', justifyContent: 'space-between' },
   text: { color: colors.text },

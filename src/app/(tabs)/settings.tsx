@@ -12,14 +12,21 @@ import { Screen } from '@/components/screen';
 import { WidgetTestCard } from '@/components/widget-test-card';
 import { makeBackup, readBackup } from '@/lib/backup';
 import { toDay } from '@/lib/days';
-import type { Data } from '@/lib/db';
+import { loadAllRuns, type FullData } from '@/lib/db';
+import { openDb } from '@/lib/open-db';
 import { STEP_GOAL } from '@/lib/steps';
 import { useStore } from '@/lib/store';
 import { litres, WATER_GOAL } from '@/lib/water';
 import { colors, type } from '@/theme';
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
-const countDays = ({ checks, steps, health, water, feels }: Pick<Data, 'checks'> & Partial<Data>) => {
+const countDays = ({
+  checks,
+  steps,
+  health,
+  water,
+  feels,
+}: Pick<FullData, 'checks'> & Partial<Omit<FullData, 'runs'>>) => {
   const days = new Set([checks, steps, health, water, feels].flatMap((part) => Object.keys(part ?? {}))).size;
   return `${days} ${days === 1 ? 'day' : 'days'}`;
 };
@@ -52,7 +59,7 @@ export default function Settings() {
       const now = new Date();
       const file = new File(Paths.cache, `beast-mode-backup-${toDay(now)}.json`);
       file.create({ overwrite: true });
-      file.writeSync(makeBackup(data, now));
+      file.writeSync(makeBackup({ ...data, runs: loadAllRuns(openDb()) }, now));
       await Sharing.shareAsync(file.uri, {
         UTI: 'public.json',
         mimeType: 'application/json',
@@ -73,7 +80,7 @@ export default function Settings() {
         });
       Alert.alert(
         'Replace the data on this iPhone?',
-        `Backup from ${toDay(new Date(backup.createdAt))} with ${countDays(backup)}. It replaces the ${countDays(data)} on this iPhone.${backup.water ? '' : ' This is an older backup: what it does not have stays as it is.'} This cannot be undone.`,
+        `Backup from ${toDay(new Date(backup.createdAt))} with ${countDays(backup)}. It replaces the ${countDays(data)} on this iPhone.${backup.runs ? '' : ' This is an older backup: what it does not have stays as it is.'} This cannot be undone.`,
         [
           { text: 'Cancel', style: 'cancel' },
           { text: 'Replace', style: 'destructive', onPress: replace },
@@ -108,7 +115,7 @@ export default function Settings() {
         <Text style={type.title}>Backup</Text>
         <Text style={type.body}>
           {countDays(data)} saved, only on this iPhone. Deleting the app deletes them, so save a backup to the Files app
-          now and then.
+          now and then. The file also holds the maps of your runs, so do not share it.
         </Text>
         <MainButton label="Save a backup" onPress={backUp} disabled={busy} />
         <MainButton label="Restore a backup" outline onPress={restore} disabled={busy} />

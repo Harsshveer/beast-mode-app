@@ -3,6 +3,8 @@ import { Alert, AppState, Linking } from 'react-native';
 
 import { isHealthUrl, readHealthUrl } from './health';
 import { syncHealth } from './health-shortcut';
+import { loadActive } from './db';
+import { openDb } from './open-db';
 import { useStore } from './store';
 
 const HOUR = 3600000;
@@ -39,6 +41,8 @@ export function useHealthSync() {
         const { auto, last, tried } = state.current;
         const since = Date.now() - Math.max(last ?? 0, tried ?? 0);
         if (!auto || AppState.currentState !== 'active' || (since >= 0 && since < HOUR)) return;
+        // The Shortcuts app must not jump in front of the map during a run.
+        if (loadActive(openDb())) return;
         setSync({ tried: Date.now() });
         syncHealth();
       }, 1200);

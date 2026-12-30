@@ -26,7 +26,7 @@ export function Rise({ order, children }: { order: number; children: ReactNode }
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
-type SquishProps = Omit<PressableProps, 'style'> & { style?: StyleProp<ViewStyle> };
+export type SquishProps = Omit<PressableProps, 'style'> & { style?: StyleProp<ViewStyle> };
 
 // A button that sinks in under the finger and springs back.
 export function Squish({ style, ...props }: SquishProps) {

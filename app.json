@@ -9,7 +9,7 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.harsshveer.beastmode",
-      "buildNumber": "8",
+      "buildNumber": "9",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }
@@ -26,9 +26,7 @@
               "displayName": "Beast Mode Test",
               "description": "Home Screen test widget",
               "ios": {
-                "supportedFamilies": [
-                  "systemSmall"
-                ],
+                "supportedFamilies": ["systemSmall"],
                 "initialLayout": "./src/widgets/TestHomeWidget.tsx"
               }
             },
@@ -37,10 +35,7 @@
               "displayName": "Beast Mode Lock Test",
               "description": "Lock Screen test widget",
               "ios": {
-                "supportedFamilies": [
-                  "accessoryCircular",
-                  "accessoryRectangular"
-                ],
+                "supportedFamilies": ["accessoryCircular", "accessoryRectangular"],
                 "initialLayout": "./src/widgets/TestLockWidget.tsx"
               }
             }
@@ -64,11 +59,18 @@
         {
           "motionPermission": "Beast Mode counts your daily steps and distance. They stay on your iPhone."
         }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Beast Mode draws your run on a map and measures its distance. The places stay on your iPhone.",
+          "locationAlwaysPermission": false,
+          "locationAlwaysAndWhenInUsePermission": false,
+          "isIosBackgroundLocationEnabled": true
+        }
       ]
     ],
-    "platforms": [
-      "ios"
-    ],
+    "platforms": ["ios"],
     "scheme": "beastmode",
     "backgroundColor": "#000000",
     "experiments": {

@@ -44,9 +44,9 @@ function Layer({ source, width, follow, offset, drift = 0, time = 0 }: LayerProp
 }
 
 // Night sky, two moving northern lights and mountains, behind the top of every screen.
-export function Scene({ offset }: { offset: SharedValue<number> }) {
+export function Scene({ offset, above }: { offset: SharedValue<number>; above: number }) {
   const { width } = useWindowDimensions();
-  const { top } = useSafeAreaInsets();
+  const top = useSafeAreaInsets().top + above;
   // Stays at the top edge when the page is pulled down.
   const pull = useAnimatedStyle(() => ({ transform: [{ translateY: Math.min(offset.get() + top, 0) }] }));
   const layer = { width, offset };

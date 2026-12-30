@@ -6,7 +6,8 @@ import { Scene } from './scene';
 import { colors, GAP } from '@/theme';
 
 // The ScrollView must stay the outermost view: the native tab bar looks for it.
-export function Screen({ children }: { children: ReactNode }) {
+// `header` is for pages with a back button on top, so that the sky also fills the space behind it.
+export function Screen({ header = false, children }: { header?: boolean; children: ReactNode }) {
   const ref = useAnimatedRef<Animated.ScrollView>();
   const offset = useScrollOffset(ref);
   return (
@@ -19,7 +20,7 @@ export function Screen({ children }: { children: ReactNode }) {
       automaticallyAdjustKeyboardInsets
       keyboardShouldPersistTaps="handled"
     >
-      <Scene offset={offset} />
+      <Scene offset={offset} above={header ? 64 : 0} />
       <View style={styles.items}>{children}</View>
     </Animated.ScrollView>
   );

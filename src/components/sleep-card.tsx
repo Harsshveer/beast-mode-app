@@ -51,6 +51,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'baseline',
+    paddingRight: 24,
   },
   bar: {
     flexDirection: 'row',

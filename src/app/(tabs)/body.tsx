@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router';
 import { StyleSheet, Switch, Text, View } from 'react-native';
 
 import { GlassCard } from '@/components/glass-card';
@@ -8,7 +9,9 @@ import { SleepCard } from '@/components/sleep-card';
 import { StatTile } from '@/components/stat-tile';
 import { StressCard } from '@/components/stress-card';
 import { Trend } from '@/components/trend';
+import { Zoom } from '@/components/zoom';
 import { addDays, toDate, toDay } from '@/lib/days';
+import type { MeasureId } from '@/lib/details';
 import { hoursText, latestWith, type HealthDay, type HealthKind } from '@/lib/health';
 import { getHealthShortcut, syncHealth } from '@/lib/health-shortcut';
 import { useStore, useToday } from '@/lib/store';
@@ -16,33 +19,37 @@ import { colors, GAP, type } from '@/theme';
 
 type Tile = {
   kind: HealthKind;
+  page: MeasureId;
   label: string;
   unit: string;
   show?: (entry: HealthDay) => string | null;
 };
 
 const TILES: Tile[] = [
-  { kind: 'activeKcal', label: 'Burned', unit: 'kcal' },
-  { kind: 'heartRate', label: 'Heart rate', unit: 'bpm' },
-  { kind: 'restingHeartRate', label: 'Resting', unit: 'bpm' },
-  { kind: 'hrvMs', label: 'HRV', unit: 'ms' },
+  { kind: 'activeKcal', page: 'burned', label: 'Burned', unit: 'kcal' },
+  { kind: 'heartRate', page: 'heart', label: 'Heart rate', unit: 'bpm' },
+  { kind: 'restingHeartRate', page: 'resting', label: 'Resting', unit: 'bpm' },
+  { kind: 'hrvMs', page: 'hrv', label: 'HRV', unit: 'ms' },
   {
     kind: 'systolic',
+    page: 'pressure',
     label: 'Blood pressure',
     unit: 'mmHg',
     show: ({ systolic, diastolic }) => (diastolic ? `${systolic}/${diastolic}` : null),
   },
-  { kind: 'oxygen', label: 'Blood oxygen', unit: '%' },
-  { kind: 'breathing', label: 'Breathing', unit: 'a minute' },
-  { kind: 'temperatureC', label: 'Temperature', unit: '°C' },
-  { kind: 'vo2max', label: 'VO2 max', unit: 'ml/kg/min' },
-  { kind: 'weightKg', label: 'Weight', unit: 'kg' },
+  { kind: 'oxygen', page: 'oxygen', label: 'Blood oxygen', unit: '%' },
+  { kind: 'breathing', page: 'breathing', label: 'Breathing', unit: 'a minute' },
+  { kind: 'temperatureC', page: 'temperature', label: 'Temperature', unit: '°C' },
+  { kind: 'vo2max', page: 'vo2', label: 'VO2 max', unit: 'ml/kg/min' },
+  { kind: 'weightKg', page: 'weight', label: 'Weight', unit: 'kg' },
 ];
 
 export default function Body() {
   const { data, sync, setSync } = useStore();
   const { health } = data;
   const today = useToday();
+  const router = useRouter();
+  const openWeight = () => router.push('/detail/weight');
   const week = [-6, -5, -4, -3, -2, -1, 0].map((offset) => addDays(today, offset));
 
   const dayName = (day: string) => {
@@ -52,7 +59,7 @@ export default function Body() {
   };
   const sleep = latestWith(health, 'sleepHours', today);
   // Only what really arrived gets a tile, with the day it is from.
-  const tiles = TILES.flatMap(({ kind, label, unit, show }) => {
+  const tiles = TILES.flatMap(({ kind, page, label, unit, show }) => {
     const found = latestWith(health, kind, today);
     const value = found && (show ? show(found.entry) : found.entry[kind]?.toLocaleString('en-IN'));
     if (!found || !value) return [];
@@ -61,6 +68,7 @@ export default function Body() {
     return [
       {
         kind,
+        page,
         label,
         value,
         note: `${unit}${range}\n${dayName(found.day)}`,
@@ -99,19 +107,23 @@ export default function Body() {
 
       {sleep && (
         <Rise order={0}>
-          <SleepCard when={dayName(sleep.day)} entry={sleep.entry} />
+          <Zoom href="/detail/sleep">
+            <SleepCard when={dayName(sleep.day)} entry={sleep.entry} />
+          </Zoom>
         </Rise>
       )}
 
       <Rise order={1}>
-        <StressCard today={today} />
+        <Zoom href="/detail/stress" label="More about stress">
+          <StressCard today={today} />
+        </Zoom>
       </Rise>
 
       {rows.map((row, index) => (
         <Rise key={row[0].kind} order={index + 2}>
           <View style={styles.tiles}>
-            {row.map(({ kind, label, value, note }) => (
-              <StatTile key={kind} label={label} value={value} note={note}>
+            {row.map(({ kind, page, label, value, note }) => (
+              <StatTile key={kind} href={`/detail/${page}`} label={label} value={value} note={note}>
                 <Trend values={week.map((day) => health[day]?.[kind])} />
               </StatTile>
             ))}
@@ -119,6 +131,8 @@ export default function Body() {
           </View>
         </Rise>
       ))}
+
+      {!latestWith(health, 'weightKg', today) && <MainButton label="Add your weight" outline onPress={openWeight} />}
 
       <GlassCard style={styles.card}>
         <View style={styles.switch}>
@@ -149,7 +163,7 @@ const styles = StyleSheet.create({
   hero: { marginTop: 12 },
   card: { gap: 14 },
   tiles: { flexDirection: 'row', gap: GAP / 2 },
-  gap: { flex: 1, padding: 16 },
+  gap: { flex: 1 },
   switch: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   words: { flex: 1, gap: 2 },
   footer: { textAlign: 'center' },

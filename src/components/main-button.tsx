@@ -1,16 +1,16 @@
 import { StyleSheet, Text } from 'react-native';
 
-import { Squish } from './motion';
+import { Squish, type SquishProps } from './motion';
 import { colors } from '@/theme';
 
-type Props = { label: string; onPress: () => void; outline?: boolean; disabled?: boolean };
+type Props = Omit<SquishProps, 'style' | 'children'> & { label: string; outline?: boolean };
 
-export function MainButton({ label, onPress, outline = false, disabled = false }: Props) {
+export function MainButton({ label, outline = false, disabled, ...props }: Props) {
   return (
     <Squish
       accessibilityRole="button"
+      {...props}
       disabled={disabled}
-      onPress={onPress}
       style={[styles.button, outline && styles.outline, disabled && styles.dim]}
     >
       <Text adjustsFontSizeToFit numberOfLines={1} style={[styles.label, outline && styles.outlineLabel]}>
