@@ -73,11 +73,12 @@ test('a backup comes back the same', () => {
     feels: { '2026-12-29': 2 as const },
     place: { name: 'Station', km: 3 },
     runs: [RUN],
+    plan: { weeks: { '2026-12-28': 1 }, done: { '2026-12-29': ['strides'] } },
   };
   const backup = readBackup(makeBackup(data, new Date('2026-12-29T10:00:00Z')));
   const { app, version, createdAt, ...rest } = backup;
   assert.deepEqual(rest, data);
-  assert.deepEqual([app, version, createdAt], ['beast-mode', 6, '2026-12-29T10:00:00.000Z']);
+  assert.deepEqual([app, version, createdAt], ['beast-mode', 7, '2026-12-29T10:00:00.000Z']);
   assert.equal(readBackup(makeBackup({ ...data, place: null }, new Date())).place, null);
   assert.equal(backup.createdAt, '2026-12-29T10:00:00.000Z');
 });
@@ -89,7 +90,7 @@ test('bad backup files are refused', () => {
   assert.throws(() => readBackup('hello'), /not a Beast Mode backup/);
   assert.throws(() => readBackup('null'), /not a Beast Mode backup/);
   assert.throws(() => readBackup(file({ app: 'other' })), /not a Beast Mode backup/);
-  assert.throws(() => readBackup(file({ version: 7 })), /newer version/);
+  assert.throws(() => readBackup(file({ version: 8 })), /newer version/);
   const damaged = [[], null, { '2026-02-30': [] }, { '2026-12-29': ['eggs'] }, { '2026-12-29': 'water' }];
   for (const checks of damaged) assert.throws(() => readBackup(file({ checks })), /damaged/);
   assert.throws(() => readBackup(file({ createdAt: 'yesterday' })), /damaged/);

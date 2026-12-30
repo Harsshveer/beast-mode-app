@@ -39,6 +39,7 @@ export default function Layout() {
         >
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="detail/[id]" />
+          <Stack.Screen name="plan" />
           <Stack.Screen name="runs/index" />
           <Stack.Screen name="runs/[id]" />
           <Stack.Screen name="run" options={mapPage} />

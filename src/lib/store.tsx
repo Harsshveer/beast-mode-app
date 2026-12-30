@@ -12,9 +12,11 @@ import {
   loadSync,
   replaceData,
   saveCheck,
+  saveExercise,
   saveFeel,
   saveHealth,
   savePlace,
+  savePlanWeek,
   saveStepGoal,
   saveSteps,
   saveSync,
@@ -49,6 +51,8 @@ type Actions = {
   setFeel: (day: string, feel: Feel) => void;
   setPlace: (place: Place | null) => void;
   setWeight: (day: string, kg: number) => void;
+  setPlanWeek: (monday: string, week: number) => void;
+  setExercise: (day: string, exercise: string, done: boolean) => void;
   finishRun: () => Promise<number>;
   importRun: (run: Run) => number;
   removeRun: (id: number) => void;
@@ -109,6 +113,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       },
       setWeight: (day, kg) => {
         saveWeight(db, day, kg);
+        reload();
+      },
+      setPlanWeek: (monday, week) => {
+        savePlanWeek(db, monday, week);
+        reload();
+      },
+      setExercise: (day, exercise, done) => {
+        saveExercise(db, day, exercise, done);
         reload();
       },
       finishRun: async () => {

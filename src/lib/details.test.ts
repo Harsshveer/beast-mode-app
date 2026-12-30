@@ -15,7 +15,14 @@ const data: Data = {
   },
   stepGoal: 8000,
   health: { '2026-12-30': { heartRate: 80, heartRateMin: 55, heartRateMax: 150 } },
-  ...{ water: { '2026-12-30': [500] }, waterGoal: 2000, feels: {}, place: null, runs: [] },
+  ...{
+    water: { '2026-12-30': [500] },
+    waterGoal: 2000,
+    feels: {},
+    place: null,
+    runs: [],
+    plan: { weeks: {}, done: {} },
+  },
 };
 
 test('every item of the checklist has a page', () => {

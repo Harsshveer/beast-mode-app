@@ -260,7 +260,7 @@ export const isMeasure = (id: string): id is MeasureId => Object.hasOwn(MEASURES
 // These are only done or not done, so they get a calendar instead of a chart.
 export const HABITS: Record<Exclude<ItemId, MeasureId>, string[]> = {
   workout: [
-    'Warm up for 5 minutes, train, then cool down. Clean, slow movements beat more repeats.',
+    'Warm up for 10 minutes, train, then cool down. Clean, slow movements beat more repeats.',
     'Muscles grow on the days between, so rest days are part of the plan. Stop when something hurts sharply, and ask a coach or doctor.',
   ],
   protein: [

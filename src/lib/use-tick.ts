@@ -3,6 +3,7 @@ import { Alert } from 'react-native';
 
 import { doneItems, ITEMS_NEEDED, type ItemId } from './checklist';
 import { sleptEnough } from './health';
+import { itemsOfPlan, workoutDone } from './plan';
 import { reachedStepGoal } from './steps';
 import { useStore } from './store';
 import { waterOf } from './water';
@@ -15,6 +16,9 @@ export function useTick() {
     if (item === 'steps' && reachedStepGoal(data.steps[day])) return 'Goal reached, ticked by your iPhone';
     if (item === 'sleep' && sleptEnough(data.health[day])) return '8 hours reached, ticked from Apple Health';
     if (item === 'water' && waterOf(data, day) >= data.waterGoal) return 'Goal reached, ticked by your drinks';
+    if (itemsOfPlan(day).includes(item) && data.checks[day]?.includes(item) && workoutDone(data.plan, day)) {
+      return 'All exercises done, ticked by your plan';
+    }
   };
 
   const toggle = (day: string, item: ItemId) => {

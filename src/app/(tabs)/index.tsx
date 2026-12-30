@@ -10,6 +10,7 @@ import { GlassCard } from '@/components/glass-card';
 import { ItemRing } from '@/components/item-ring';
 import { MainButton } from '@/components/main-button';
 import { Pulse, Rise } from '@/components/motion';
+import { PlanCard } from '@/components/plan-card';
 import { RunCard } from '@/components/run-card';
 import { Screen } from '@/components/screen';
 import { StatTile } from '@/components/stat-tile';
@@ -136,17 +137,19 @@ export default function Today() {
         </View>
       </Rise>
 
-      <Rise order={1}>
+      <PlanCard day={day} today={today} />
+
+      <Rise order={2}>
         <RunCard today={today} />
       </Rise>
 
-      <Rise order={2}>
+      <Rise order={3}>
         <Zoom href="/detail/water" label="More about water">
           <WaterCard key={day} day={day} />
         </Zoom>
       </Rise>
 
-      <Rise order={3}>
+      <Rise order={4}>
         <WeekCard
           checks={checks}
           today={today}
@@ -155,7 +158,7 @@ export default function Today() {
         />
       </Rise>
 
-      <Rise order={4}>
+      <Rise order={5}>
         <GlassCard>
           <Text accessibilityRole="header" style={[type.title, styles.listTitle]}>
             {pastDay ? longDate(pastDay) : 'Today'}

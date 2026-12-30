@@ -4,6 +4,7 @@ import { isItemId, type Checks, type ItemId } from './checklist.ts';
 import { isDay } from './days.ts';
 import { SLEEP_GOAL_HOURS, TOTALS, type Health, type HealthImport, type HealthKind } from './health.ts';
 import { isPlace, type Place } from './journey.ts';
+import { isExercise, isMonday, isPlanWeek, itemsOfPlan, workoutDone, type Plan } from './plan.ts';
 import { summaryOf, type Point, type Run, type RunSummary, type Sport } from './run.ts';
 import { isStepGoal, STEP_GOAL, type StepDay, type StepReading, type Steps } from './steps.ts';
 import { isFeel, type Feel, type Feels } from './stress.ts';
@@ -23,6 +24,7 @@ export type Data = {
   place: Place | null;
   // Newest first, without the places. A run still being recorded is not in here.
   runs: RunSummary[];
+  plan: Plan;
 };
 
 // Only ever add to the end: each phone runs the steps it has not run yet, so updates keep the data.
@@ -37,6 +39,8 @@ const MIGRATIONS = [
   `CREATE TABLE runs (id INTEGER PRIMARY KEY AUTOINCREMENT, sport TEXT NOT NULL, source TEXT NOT NULL, weightKg REAL, summary TEXT);
    CREATE TABLE run_parts (run INTEGER NOT NULL, part INTEGER NOT NULL, started INTEGER NOT NULL, ended INTEGER, PRIMARY KEY (run, part)) WITHOUT ROWID;
    CREATE TABLE run_points (run INTEGER NOT NULL, part INTEGER NOT NULL, t INTEGER NOT NULL, lat REAL NOT NULL, lon REAL NOT NULL, alt REAL, PRIMARY KEY (run, part, t)) WITHOUT ROWID;`,
+  `CREATE TABLE plan_weeks (monday TEXT PRIMARY KEY NOT NULL, week INTEGER NOT NULL) WITHOUT ROWID;
+   CREATE TABLE plan_done (day TEXT NOT NULL, exercise TEXT NOT NULL, PRIMARY KEY (day, exercise)) WITHOUT ROWID;`,
 ];
 
 export function migrate(db: Db) {
@@ -90,6 +94,7 @@ export function loadData(db: Db): Data {
     feels,
     place: loadPlace(db),
     runs: loadRuns(db),
+    plan: loadPlan(db),
   };
 }
 
@@ -241,6 +246,41 @@ export function saveWidgetTaps(db: Db, taps: unknown[]): boolean {
     }
   });
   return fresh.length > 0;
+}
+
+function loadPlan(db: Db): Plan {
+  const plan: Plan = { weeks: {}, done: {} };
+  for (const { monday, week } of db.getAllSync<{ monday: string; week: number }>('SELECT * FROM plan_weeks')) {
+    if (isMonday(monday) && isPlanWeek(week)) plan.weeks[monday] = week;
+  }
+  for (const { day, exercise } of db.getAllSync<{ day: string; exercise: string }>('SELECT * FROM plan_done')) {
+    if (isExercise(exercise)) (plan.done[day] ??= []).push(exercise);
+  }
+  return plan;
+}
+
+// From this Monday on the plan goes on with this week of it. Weeks before that Monday stay as they were.
+export function savePlanWeek(db: Db, monday: string, week: number) {
+  if (!isMonday(monday) || !isPlanWeek(week)) throw new Error('The plan has no such week.');
+  db.withTransactionSync(() => {
+    db.runSync('DELETE FROM plan_weeks WHERE monday >= ?', monday);
+    db.runSync('INSERT INTO plan_weeks (monday, week) VALUES (?, ?)', monday, week);
+  });
+}
+
+const putExercise = (db: Db, day: string, exercise: string) =>
+  db.runSync('INSERT INTO plan_done (day, exercise) VALUES (?, ?) ON CONFLICT DO NOTHING', day, exercise);
+
+// The last exercise of a day ticks Workout. Taking one back takes that tick away again.
+export function saveExercise(db: Db, day: string, exercise: string, done: boolean) {
+  if (!isExercise(exercise)) throw new Error('The plan has no such exercise.');
+  db.withTransactionSync(() => {
+    const before = workoutDone(loadPlan(db), day);
+    if (done) putExercise(db, day, exercise);
+    else db.runSync('DELETE FROM plan_done WHERE day = ? AND exercise = ?', day, exercise);
+    const after = workoutDone(loadPlan(db), day);
+    if (before !== after) for (const item of itemsOfPlan(day)) saveCheck(db, day, item, after);
+  });
 }
 
 export const saveFeel = (db: Db, day: string, feel: Feel) =>
@@ -441,7 +481,7 @@ export type FullData = Omit<Data, 'runs'> & { runs: Run[] };
 
 // All or nothing: if one row fails, the old data stays. Parts missing from an older backup are left alone.
 export function replaceData(db: Db, backup: { checks: Checks } & Partial<FullData>) {
-  const { checks, steps, stepGoal, health, water, waterGoal, feels, place, runs } = backup;
+  const { checks, steps, stepGoal, health, water, waterGoal, feels, place, runs, plan } = backup;
   db.withTransactionSync(() => {
     db.runSync('DELETE FROM checks');
     for (const [day, items] of Object.entries(checks)) {
@@ -484,6 +524,15 @@ export function replaceData(db: Db, backup: { checks: Checks } & Partial<FullDat
       const saved = db.getAllSync<{ id: number }>('SELECT id FROM runs WHERE summary IS NOT NULL');
       for (const { id } of saved) dropRun(db, id);
       for (const run of runs) putRun(db, run);
+    }
+    if (plan) {
+      for (const table of ['plan_weeks', 'plan_done']) db.runSync(`DELETE FROM ${table}`);
+      for (const [monday, week] of Object.entries(plan.weeks)) {
+        db.runSync('INSERT INTO plan_weeks (monday, week) VALUES (?, ?)', monday, week);
+      }
+      for (const [day, exercises] of Object.entries(plan.done)) {
+        for (const exercise of exercises) putExercise(db, day, exercise);
+      }
     }
   });
 }

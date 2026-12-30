@@ -24,9 +24,11 @@ import {
   replaceData,
   resumeRun,
   saveCheck,
+  saveExercise,
   saveFeel,
   saveHealth,
   savePlace,
+  savePlanWeek,
   saveStepGoal,
   saveSteps,
   saveSync,
@@ -36,6 +38,7 @@ import {
   startRun,
   undoDrink,
 } from './db.ts';
+import { workoutOn } from './plan.ts';
 import type { Point, Run } from './run.ts';
 
 const loadChecks = (db: Parameters<typeof migrate>[0]) => loadData(db).checks;
@@ -99,6 +102,7 @@ test('data from a newer app is left alone', () => {
 });
 
 const TODAY = '2026-12-30';
+const NO_PLAN = { weeks: {}, done: {} };
 const walk = (steps: number, day = TODAY, meters: number | null = null) => [{ day, steps, meters }];
 
 test('everything from build 7 stays after the water update', () => {
@@ -125,7 +129,8 @@ test('everything from build 7 stays after the water update', () => {
 test('everything from build 8 stays after the run update', () => {
   const { db } = open();
   migrate(db);
-  for (const table of ['runs', 'run_parts', 'run_points']) db.execSync(`DROP TABLE ${table}`);
+  for (const table of ['runs', 'run_parts', 'run_points', 'plan_weeks', 'plan_done'])
+    db.execSync(`DROP TABLE ${table}`);
   db.execSync('PRAGMA user_version = 4');
   addDrink(db, TODAY, 500);
   saveFeel(db, TODAY, 2);
@@ -151,6 +156,7 @@ test('ticks saved by the first version stay after the steps update', () => {
   assert.deepEqual(loadData(db), {
     checks: { '2026-12-29': ['water'] },
     ...{ steps: {}, stepGoal: 8000, health: {}, water: {}, waterGoal: 2000, feels: {}, place: null, runs: [] },
+    plan: NO_PLAN,
   });
 });
 
@@ -204,7 +210,7 @@ test('restore brings steps back; an old backup without steps leaves them alone',
     place: { name: 'Station', km: 4.5 },
   };
   replaceData(db, full);
-  assert.deepEqual(JSON.parse(JSON.stringify(loadData(db))), { ...full, runs: [] });
+  assert.deepEqual(JSON.parse(JSON.stringify(loadData(db))), { ...full, runs: [], plan: NO_PLAN });
 });
 
 test('Health data is never added to the step counter', () => {
@@ -435,4 +441,68 @@ test('runs saved before sprints were counted get their count', () => {
   migrate(db);
   assert.equal(loadData(db).runs[0].sprints, 1);
   assert.equal(loadData(db).runs[0].meters, 36);
+});
+
+test('everything from build 11 stays after the plan update', () => {
+  const path = join(mkdtempSync(join(tmpdir(), 'beast-')), 'test.db');
+  const before = open(path);
+  migrate(before.db);
+  saveCheck(before.db, TODAY, 'water', true);
+  saveSteps(before.db, walk(5000));
+  before.db.execSync('DROP TABLE plan_weeks; DROP TABLE plan_done; PRAGMA user_version = 5');
+  before.close();
+  const after = open(path);
+  migrate(after.db);
+  const data = loadData(after.db);
+  assert.deepEqual([data.checks, data.steps[TODAY].steps], [{ [TODAY]: ['water'] }, 5000]);
+  assert.deepEqual(data.plan, NO_PLAN);
+  after.close();
+});
+
+test('the last exercise ticks the workout, taking one back unticks it', () => {
+  const { db } = open();
+  migrate(db);
+  savePlanWeek(db, '2027-01-04', 1);
+  const finish = (day: string) => {
+    const ids = workoutOn(loadData(db).plan, day)!.exercises.map(({ id }) => id);
+    ids.forEach((id, i) => {
+      assert.equal(loadChecks(db)[day], undefined, `nothing ticked before exercise ${i + 1}`);
+      saveExercise(db, day, id, true);
+    });
+    return ids;
+  };
+  const [first] = finish('2027-01-04');
+  assert.deepEqual(loadChecks(db)['2027-01-04'], ['workout']);
+  saveExercise(db, '2027-01-04', first, false);
+  assert.equal(loadChecks(db)['2027-01-04'], undefined);
+  finish('2027-01-07');
+  assert.deepEqual(loadChecks(db)['2027-01-07'], ['stretching', 'workout'], 'Thursday is for stretching');
+
+  saveCheck(db, '2027-01-05', 'workout', true);
+  saveExercise(db, '2027-01-05', 'strides', true);
+  saveExercise(db, '2027-01-05', 'strides', false);
+  assert.deepEqual(loadChecks(db)['2027-01-05'], ['workout'], 'a tick made by hand stays');
+  assert.throws(() => saveExercise(db, '2027-01-05', 'unknown', true));
+});
+
+test('a repeated week changes only what comes after it, and the plan comes back from a backup', () => {
+  const { db } = open();
+  migrate(db);
+  savePlanWeek(db, '2027-01-04', 1);
+  savePlanWeek(db, '2027-01-18', 2);
+  assert.deepEqual(loadData(db).plan.weeks, { '2027-01-04': 1, '2027-01-18': 2 });
+  savePlanWeek(db, '2027-01-11', 1);
+  assert.deepEqual(loadData(db).plan.weeks, { '2027-01-04': 1, '2027-01-11': 1 });
+  assert.throws(() => savePlanWeek(db, '2027-01-12', 1), /no such week/);
+  assert.throws(() => savePlanWeek(db, '2027-01-18', 5), /no such week/);
+
+  saveExercise(db, '2027-01-04', 'run', true);
+  const { checks, plan } = loadData(db);
+  const other = open();
+  migrate(other.db);
+  savePlanWeek(other.db, '2027-02-01', 3);
+  replaceData(other.db, { checks });
+  assert.deepEqual(loadData(other.db).plan.weeks, { '2027-02-01': 3 }, 'an older backup leaves the plan alone');
+  replaceData(other.db, { checks, plan });
+  assert.deepEqual(loadData(other.db).plan, plan);
 });
