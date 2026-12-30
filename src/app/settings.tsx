@@ -6,24 +6,26 @@ import { useState } from 'react';
 import { Alert, StyleSheet, Text } from 'react-native';
 
 import { GlassCard } from '@/components/glass-card';
+import { GoalCard } from '@/components/goal-card';
 import { MainButton } from '@/components/main-button';
 import { Screen } from '@/components/screen';
-import { StepGoalCard } from '@/components/step-goal-card';
 import { WidgetTestCard } from '@/components/widget-test-card';
 import { makeBackup, readBackup } from '@/lib/backup';
 import { toDay } from '@/lib/days';
 import type { Data } from '@/lib/db';
+import { STEP_GOAL } from '@/lib/steps';
 import { useStore } from '@/lib/store';
+import { litres, WATER_GOAL } from '@/lib/water';
 import { colors, type } from '@/theme';
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
-const countDays = ({ checks, steps, health }: Pick<Data, 'checks'> & Partial<Data>) => {
-  const days = new Set([...Object.keys(checks), ...Object.keys(steps ?? {}), ...Object.keys(health ?? {})]).size;
+const countDays = ({ checks, steps, health, water, feels }: Pick<Data, 'checks'> & Partial<Data>) => {
+  const days = new Set([checks, steps, health, water, feels].flatMap((part) => Object.keys(part ?? {}))).size;
   return `${days} ${days === 1 ? 'day' : 'days'}`;
 };
 
 export default function Settings() {
-  const { data, setStepGoal, restore: restoreData } = useStore();
+  const { data, setStepGoal, setWaterGoal, restore: restoreData } = useStore();
   const [busy, setBusy] = useState(false);
 
   const run = async (title: string, task: () => Promise<void>) => {
@@ -37,9 +39,9 @@ export default function Settings() {
     }
   };
 
-  const changeGoal = (goal: number) => {
+  const changeGoal = (save: (goal: number) => void) => (goal: number) => {
     try {
-      setStepGoal(goal);
+      save(goal);
     } catch (error) {
       Alert.alert('Could not save', message(error));
     }
@@ -71,7 +73,7 @@ export default function Settings() {
         });
       Alert.alert(
         'Replace the data on this iPhone?',
-        `Backup from ${toDay(new Date(backup.createdAt))} with ${countDays(backup)}. It replaces the ${countDays(data)} on this iPhone.${backup.health ? '' : ' This is an older backup: steps or Health data it does not have stay as they are.'} This cannot be undone.`,
+        `Backup from ${toDay(new Date(backup.createdAt))} with ${countDays(backup)}. It replaces the ${countDays(data)} on this iPhone.${backup.water ? '' : ' This is an older backup: what it does not have stays as it is.'} This cannot be undone.`,
         [
           { text: 'Cancel', style: 'cancel' },
           { text: 'Replace', style: 'destructive', onPress: replace },
@@ -85,7 +87,22 @@ export default function Settings() {
         Settings
       </Text>
 
-      <StepGoalCard goal={data.stepGoal} onChange={changeGoal} />
+      <GoalCard
+        title="Daily step goal"
+        note="Starts today. Past days keep the goal they had."
+        goal={data.stepGoal}
+        limits={STEP_GOAL}
+        show={(goal) => goal.toLocaleString('en-IN')}
+        onChange={changeGoal(setStepGoal)}
+      />
+      <GoalCard
+        title="Daily water goal"
+        note="Drink more on hot days and when you train. Spread it over the day."
+        goal={data.waterGoal}
+        limits={WATER_GOAL}
+        show={litres}
+        onChange={changeGoal(setWaterGoal)}
+      />
 
       <GlassCard style={styles.card}>
         <Text style={type.title}>Backup</Text>

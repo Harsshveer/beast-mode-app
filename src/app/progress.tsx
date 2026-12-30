@@ -2,9 +2,11 @@ import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { ChartsCard } from '@/components/charts-card';
 import { Choice } from '@/components/choice';
 import { GlassCard } from '@/components/glass-card';
 import { Graph3D } from '@/components/graph-3d';
+import { JourneyCard } from '@/components/journey-card';
 import { MonthCard } from '@/components/month-card';
 import { Rise } from '@/components/motion';
 import { Screen } from '@/components/screen';
@@ -13,6 +15,7 @@ import { addDays, toDate } from '@/lib/days';
 import { average, didText, lastDays, lastWeeks, monthOf, progressGrid } from '@/lib/history';
 import { itemTitle, lookOf } from '@/lib/looks';
 import { useStore, useToday } from '@/lib/store';
+import { litres } from '@/lib/water';
 import { colors, type } from '@/theme';
 
 const RANGES = [
@@ -66,10 +69,18 @@ export default function Progress() {
       </Text>
 
       <Rise order={0}>
-        <MonthCard data={data} month={month} today={today} selected={day} onSelect={setPickedDay} onMove={moveMonth} />
+        <ChartsCard data={data} today={today} />
       </Rise>
 
       <Rise order={1}>
+        <JourneyCard data={data} today={today} />
+      </Rise>
+
+      <Rise order={2}>
+        <MonthCard data={data} month={month} today={today} selected={day} onSelect={setPickedDay} onMove={moveMonth} />
+      </Rise>
+
+      <Rise order={3}>
         <GlassCard>
           <View style={styles.header}>
             <Text style={type.title}>
@@ -83,7 +94,12 @@ export default function Progress() {
             const { title, hint, icon } = lookOf(day, item);
             const isDone = done.includes(item);
             const goal = data.steps[day]?.goal ?? data.stepGoal;
-            const plan = item === 'steps' ? `${goal.toLocaleString('en-IN')} steps` : hint;
+            const plan =
+              item === 'steps'
+                ? `${goal.toLocaleString('en-IN')} steps`
+                : item === 'water'
+                  ? litres(data.waterGoal)
+                  : hint;
             return (
               <View key={item} accessible style={styles.row}>
                 <SymbolView name={icon} size={22} tintColor={isDone ? colors.green : colors.muted} />
@@ -103,7 +119,7 @@ export default function Progress() {
         </GlassCard>
       </Rise>
 
-      <Rise order={2}>
+      <Rise order={4}>
         <GlassCard style={styles.graph}>
           <Text style={type.title}>Overall in 3D</Text>
           <Choice options={RANGES} value={range} onChange={setRange} />

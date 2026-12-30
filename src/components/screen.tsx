@@ -16,6 +16,8 @@ export function Screen({ children }: { children: ReactNode }) {
       contentContainerStyle={styles.content}
       contentInsetAdjustmentBehavior="automatic"
       showsVerticalScrollIndicator={false}
+      automaticallyAdjustKeyboardInsets
+      keyboardShouldPersistTaps="handled"
     >
       <Scene offset={offset} />
       <View style={styles.items}>{children}</View>

@@ -3,14 +3,20 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { GlassCard } from './glass-card';
 import { Squish } from './motion';
-import { STEP_GOAL } from '@/lib/steps';
-import { colors } from '@/theme';
+import { colors, type } from '@/theme';
 
-type Props = { goal: number; onChange: (goal: number) => void };
+type Props = {
+  title: string;
+  note: string;
+  goal: number;
+  limits: { min: number; max: number; change: number };
+  show: (goal: number) => string;
+  onChange: (goal: number) => void;
+};
 
-export function StepGoalCard({ goal, onChange }: Props) {
+export function GoalCard({ title, note, goal, limits, show, onChange }: Props) {
   const button = (label: string, icon: SFSymbol, next: number) => {
-    const disabled = next < STEP_GOAL.min || next > STEP_GOAL.max;
+    const disabled = next < limits.min || next > limits.max;
     return (
       <Squish
         accessibilityRole="button"
@@ -25,22 +31,20 @@ export function StepGoalCard({ goal, onChange }: Props) {
   };
   return (
     <GlassCard style={styles.card}>
-      <Text style={styles.title}>Daily step goal</Text>
+      <Text style={type.title}>{title}</Text>
       <View style={styles.row}>
-        {button('Lower the goal', 'minus', goal - STEP_GOAL.change)}
-        <Text style={styles.goal}>{goal.toLocaleString('en-IN')}</Text>
-        {button('Raise the goal', 'plus', goal + STEP_GOAL.change)}
+        {button(`Lower: ${title}`, 'minus', goal - limits.change)}
+        <Text style={type.number}>{show(goal)}</Text>
+        {button(`Raise: ${title}`, 'plus', goal + limits.change)}
       </View>
-      <Text style={styles.body}>Starts today. Past days keep the goal they had.</Text>
+      <Text style={type.small}>{note}</Text>
     </GlassCard>
   );
 }
 
 const styles = StyleSheet.create({
   card: { gap: 12 },
-  title: { color: colors.text, fontSize: 20, fontWeight: '700' },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  goal: { color: colors.text, fontSize: 32, fontWeight: '800', fontVariant: ['tabular-nums'] },
   button: {
     width: 60,
     height: 54,
@@ -52,5 +56,4 @@ const styles = StyleSheet.create({
     borderColor: colors.green,
   },
   dim: { opacity: 0.4 },
-  body: { color: colors.muted, fontSize: 16, lineHeight: 22 },
 });

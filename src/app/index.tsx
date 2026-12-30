@@ -13,6 +13,7 @@ import { MainButton } from '@/components/main-button';
 import { Pulse, Rise, Squish } from '@/components/motion';
 import { Screen } from '@/components/screen';
 import { StatTile } from '@/components/stat-tile';
+import { WaterCard } from '@/components/water-card';
 import { WeekCard } from '@/components/week-card';
 import { currentStreak, doneItems, ITEM_IDS, ITEMS_NEEDED } from '@/lib/checklist';
 import { toDate } from '@/lib/days';
@@ -130,6 +131,10 @@ export default function Today() {
       </Rise>
 
       <Rise order={1}>
+        <WaterCard key={day} day={day} />
+      </Rise>
+
+      <Rise order={2}>
         <WeekCard
           checks={checks}
           today={today}
@@ -138,7 +143,7 @@ export default function Today() {
         />
       </Rise>
 
-      <Rise order={2}>
+      <Rise order={3}>
         <GlassCard>
           <Text accessibilityRole="header" style={[type.title, styles.listTitle]}>
             {pastDay ? longDate(pastDay) : 'Today'}

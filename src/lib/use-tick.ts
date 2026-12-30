@@ -5,6 +5,7 @@ import { doneItems, ITEMS_NEEDED, type ItemId } from './checklist';
 import { sleptEnough } from './health';
 import { reachedStepGoal } from './steps';
 import { useStore } from './store';
+import { waterOf } from './water';
 
 export function useTick() {
   const { data, setCheck } = useStore();
@@ -13,6 +14,7 @@ export function useTick() {
   const autoTick = (day: string, item: ItemId) => {
     if (item === 'steps' && reachedStepGoal(data.steps[day])) return 'Goal reached, ticked by your iPhone';
     if (item === 'sleep' && sleptEnough(data.health[day])) return '8 hours reached, ticked from Apple Health';
+    if (item === 'water' && waterOf(data, day) >= data.waterGoal) return 'Goal reached, ticked by your drinks';
   };
 
   const toggle = (day: string, item: ItemId) => {

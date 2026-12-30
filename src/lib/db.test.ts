@@ -7,15 +7,20 @@ import { test } from 'node:test';
 
 import type { Checks } from './checklist.ts';
 import {
+  addDrink,
   loadData,
   loadSync,
   migrate,
   replaceData,
   saveCheck,
+  saveFeel,
   saveHealth,
+  savePlace,
   saveStepGoal,
   saveSteps,
   saveSync,
+  saveWaterGoal,
+  undoDrink,
 } from './db.ts';
 
 const loadChecks = (db: Parameters<typeof migrate>[0]) => loadData(db).checks;
@@ -26,8 +31,8 @@ function open(path = ':memory:') {
   const db = {
     execSync: (sql: string) => sqlite.exec(sql),
     runSync: (sql: string, ...values: (string | number | null)[]) => sqlite.prepare(sql).run(...values),
-    getAllSync: (sql: string) => sqlite.prepare(sql).all(),
-    getFirstSync: (sql: string) => sqlite.prepare(sql).get() ?? null,
+    getAllSync: (sql: string, ...values: (string | number)[]) => sqlite.prepare(sql).all(...values),
+    getFirstSync: (sql: string, ...values: (string | number)[]) => sqlite.prepare(sql).get(...values) ?? null,
     withTransactionSync: (task: () => void) => {
       sqlite.exec('BEGIN');
       try {
@@ -79,13 +84,37 @@ test('data from a newer app is left alone', () => {
 const TODAY = '2026-12-30';
 const walk = (steps: number, day = TODAY, meters: number | null = null) => [{ day, steps, meters }];
 
+test('everything from build 7 stays after the water update', () => {
+  const { db } = open();
+  db.execSync(`CREATE TABLE checks (day TEXT NOT NULL, item TEXT NOT NULL, PRIMARY KEY (day, item)) WITHOUT ROWID;
+    CREATE TABLE steps (day TEXT PRIMARY KEY NOT NULL, steps INTEGER NOT NULL, meters REAL, goal INTEGER NOT NULL) WITHOUT ROWID;
+    CREATE TABLE settings (key TEXT PRIMARY KEY NOT NULL, value NOT NULL) WITHOUT ROWID;
+    CREATE TABLE health (day TEXT NOT NULL, kind TEXT NOT NULL, value REAL NOT NULL, PRIMARY KEY (day, kind)) WITHOUT ROWID;
+    INSERT INTO checks VALUES ('2026-12-29', 'water'); INSERT INTO steps VALUES ('2026-12-29', 7000, 5000, 9000);
+    INSERT INTO settings VALUES ('stepGoal', 9000), ('sync.last', 5); INSERT INTO health VALUES ('2026-12-29', 'hrvMs', 50);
+    PRAGMA user_version = 3`);
+  migrate(db);
+  const { checks, steps, stepGoal, health, water } = loadData(db);
+  assert.deepEqual(JSON.parse(JSON.stringify({ checks, steps, stepGoal, health, water })), {
+    checks: { '2026-12-29': ['water'] },
+    steps: { '2026-12-29': { steps: 7000, meters: 5000, goal: 9000 } },
+    stepGoal: 9000,
+    health: { '2026-12-29': { hrvMs: 50 } },
+    water: {},
+  });
+  assert.equal(loadSync(db).last, 5);
+});
+
 test('ticks saved by the first version stay after the steps update', () => {
   const { db } = open();
   db.execSync('CREATE TABLE checks (day TEXT NOT NULL, item TEXT NOT NULL, PRIMARY KEY (day, item)) WITHOUT ROWID');
   db.execSync("INSERT INTO checks VALUES ('2026-12-29', 'water'); PRAGMA user_version = 1");
   migrate(db);
   migrate(db);
-  assert.deepEqual(loadData(db), { checks: { '2026-12-29': ['water'] }, steps: {}, stepGoal: 8000, health: {} });
+  assert.deepEqual(loadData(db), {
+    checks: { '2026-12-29': ['water'] },
+    ...{ steps: {}, stepGoal: 8000, health: {}, water: {}, waterGoal: 2000, feels: {}, place: null },
+  });
 });
 
 test('steps go up, never down, and empty days are not saved', () => {
@@ -132,6 +161,10 @@ test('restore brings steps back; an old backup without steps leaves them alone',
     steps: { [TODAY]: { steps: 5, meters: null, goal: 2000 } },
     stepGoal: 2000,
     health: { [TODAY]: { weightKg: 50 } },
+    water: { [TODAY]: [500, 250] },
+    waterGoal: 3000,
+    feels: { [TODAY]: 1 as const },
+    place: { name: 'Station', km: 4.5 },
   };
   replaceData(db, full);
   assert.deepEqual(JSON.parse(JSON.stringify(loadData(db))), full);
@@ -197,4 +230,52 @@ test('auto sync starts after the first sync, and stays off when switched off', (
   saveSync(db, { auto: 0 });
   saveSync(db, { last: 2000, tried: 1500 });
   assert.deepEqual(loadSync(db), { auto: false, last: 2000, tried: 1500 });
+});
+
+test('drinks tick water at the goal, and undo takes back only the last one', () => {
+  const { db } = open();
+  migrate(db);
+  for (let i = 0; i < 3; i += 1) addDrink(db, TODAY, 500);
+  assert.deepEqual(loadChecks(db), {});
+  addDrink(db, TODAY, 500);
+  assert.deepEqual(loadChecks(db), { [TODAY]: ['water'] });
+  addDrink(db, TODAY, 250);
+  undoDrink(db, TODAY);
+  assert.deepEqual(loadChecks(db), { [TODAY]: ['water'] });
+  undoDrink(db, TODAY);
+  assert.deepEqual(loadData(db).water, { [TODAY]: [500, 500, 500] });
+  assert.deepEqual(loadChecks(db), {});
+  undoDrink(db, '2026-12-29');
+  assert.deepEqual(loadData(db).water[TODAY].length, 3);
+});
+
+test('a tick made by hand stays when a drink below the goal is undone', () => {
+  const { db } = open();
+  migrate(db);
+  saveCheck(db, TODAY, 'water', true);
+  addDrink(db, TODAY, 250);
+  undoDrink(db, TODAY);
+  assert.deepEqual(loadChecks(db), { [TODAY]: ['water'] });
+});
+
+test('water from Health and a lower goal can tick water too', () => {
+  const { db } = open();
+  migrate(db);
+  addDrink(db, TODAY, 1000);
+  saveHealth(db, { steps: [], health: [{ day: TODAY, kind: 'waterMl', value: 1000 }] });
+  assert.deepEqual(loadChecks(db), { [TODAY]: ['water'] });
+  addDrink(db, '2026-12-31', 1500);
+  saveWaterGoal(db, 1500, '2026-12-31');
+  assert.deepEqual(loadChecks(db)['2026-12-31'], ['water']);
+});
+
+test('a place and a feeling can be changed and removed', () => {
+  const { db } = open();
+  migrate(db);
+  savePlace(db, { name: 'Station', km: 4.5 });
+  saveFeel(db, TODAY, 3);
+  saveFeel(db, TODAY, 1);
+  assert.deepEqual([loadData(db).place, loadData(db).feels], [{ name: 'Station', km: 4.5 }, { [TODAY]: 1 }]);
+  savePlace(db, null);
+  assert.equal(loadData(db).place, null);
 });

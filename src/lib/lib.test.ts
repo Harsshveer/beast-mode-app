@@ -5,8 +5,11 @@ import { makeBackup, readBackup } from './backup.ts';
 import { currentStreak, dayCounts, doneItems, ITEM_IDS, ITEMS_NEEDED, type Checks, type ItemId } from './checklist.ts';
 import { addDays, isDay, toDay } from './days.ts';
 import { average, didText, lastDays, lastWeeks, monthOf, progressGrid } from './history.ts';
-import { isHealthUrl, latestWith, readHealthUrl } from './health.ts';
+import { isHealthUrl, latestWith, readHealthUrl, type Health } from './health.ts';
+import { isPlace, journeyOf } from './journey.ts';
 import { dayRange, readableDays } from './steps.ts';
+import { stressOf } from './stress.ts';
+import { litres, waterOf } from './water.ts';
 
 // 2026-12-27 is a Sunday.
 const first = (count: number): ItemId[] => ITEM_IDS.slice(0, count);
@@ -52,8 +55,21 @@ test('a backup comes back the same', () => {
     '2026-12-28': { steps: 1, meters: null, goal: 8000 },
   };
   const health = { '2026-12-29': { sleepHours: 8.25, activeKcal: 300 } };
-  const backup = readBackup(makeBackup({ checks, steps, stepGoal: 9000, health }, new Date('2026-12-29T10:00:00Z')));
-  assert.deepEqual([backup.checks, backup.steps, backup.stepGoal, backup.health], [checks, steps, 9000, health]);
+  const data = {
+    checks,
+    steps,
+    stepGoal: 9000,
+    health,
+    water: { '2026-12-29': [250, 500] },
+    waterGoal: 2250,
+    feels: { '2026-12-29': 2 as const },
+    place: { name: 'Station', km: 3 },
+  };
+  const backup = readBackup(makeBackup(data, new Date('2026-12-29T10:00:00Z')));
+  const { app, version, createdAt, ...rest } = backup;
+  assert.deepEqual(rest, data);
+  assert.deepEqual([app, version, createdAt], ['beast-mode', 5, '2026-12-29T10:00:00.000Z']);
+  assert.equal(readBackup(makeBackup({ ...data, place: null }, new Date())).place, null);
   assert.equal(backup.createdAt, '2026-12-29T10:00:00.000Z');
 });
 
@@ -64,7 +80,7 @@ test('bad backup files are refused', () => {
   assert.throws(() => readBackup('hello'), /not a Beast Mode backup/);
   assert.throws(() => readBackup('null'), /not a Beast Mode backup/);
   assert.throws(() => readBackup(file({ app: 'other' })), /not a Beast Mode backup/);
-  assert.throws(() => readBackup(file({ version: 5 })), /newer version/);
+  assert.throws(() => readBackup(file({ version: 6 })), /newer version/);
   const damaged = [[], null, { '2026-02-30': [] }, { '2026-12-29': ['eggs'] }, { '2026-12-29': 'water' }];
   for (const checks of damaged) assert.throws(() => readBackup(file({ checks })), /damaged/);
   assert.throws(() => readBackup(file({ createdAt: 'yesterday' })), /damaged/);
@@ -197,6 +213,7 @@ test('other links are not Health links', () => {
   assert.deepEqual(readHealthUrl(link()), { steps: [], health: [] });
 });
 
+const NO_EXTRAS = { water: {}, waterGoal: 2000, feels: {}, place: null };
 const DATA = {
   checks: {
     '2026-12-28': ['workout', 'water', 'protein', 'meals', 'stretching', 'sleep'],
@@ -208,6 +225,7 @@ const DATA = {
   },
   stepGoal: 8000,
   health: { '2026-12-30': { sleepHours: 6 } },
+  ...NO_EXTRAS,
 };
 
 test('progress never counts days before the first saved day', () => {
@@ -218,7 +236,7 @@ test('progress never counts days before the first saved day', () => {
   assert.equal(average(row('water')), 2 / 3);
   const weeks = progressGrid(DATA, lastWeeks('2026-12-30'));
   assert.deepEqual(weeks[ITEM_IDS.indexOf('water')], [null, null, null, null, null, null, 2 / 3]);
-  const empty = { checks: {}, steps: {}, stepGoal: 8000, health: {} };
+  const empty = { checks: {}, steps: {}, stepGoal: 8000, health: {}, ...NO_EXTRAS };
   assert.equal(average(progressGrid(empty, lastDays('2026-12-30')).flat()), null);
 });
 
@@ -236,4 +254,85 @@ test('done is shown with real numbers where they exist', () => {
   assert.equal(did('2026-12-30', 'sleep'), 'Slept 6h 0m');
   assert.deepEqual([did('2026-12-28', 'sleep'), did('2026-12-29', 'sleep')], ['Done', 'Not done']);
   assert.equal(did('2026-12-27', 'workout'), 'Rested');
+});
+
+test('bad water, feelings and places in a backup are refused', () => {
+  const good = { water: { '2026-12-29': [250] }, waterGoal: 2000, feels: { '2026-12-29': 3 }, place: null };
+  const file = (change: object) =>
+    JSON.stringify({
+      ...{ app: 'beast-mode', version: 5, createdAt: '2026-12-29T10:00:00Z', checks: {}, steps: {}, stepGoal: 8000 },
+      ...{ health: {}, ...good, ...change },
+    });
+  assert.doesNotThrow(() => readBackup(file({})));
+  for (const bad of [
+    { water: undefined },
+    { water: { '2026-12-29': [-250] } },
+    { water: { '2026-12-29': 250 } },
+    { waterGoal: 50 },
+    { feels: { '2026-12-29': 4 } },
+    { place: { name: '', km: 2 } },
+    { place: { name: 'Far', km: 'x' } },
+  ]) {
+    assert.throws(() => readBackup(file(bad)), /damaged/);
+  }
+  assert.equal(readBackup(file({ version: 4 })).water, undefined);
+});
+
+test('water adds the taps and what another app logged', () => {
+  const day = '2026-12-30';
+  const data = { ...DATA, water: { [day]: [250, 500] }, health: { [day]: { waterMl: 300 } } };
+  assert.equal(waterOf(data, day), 1050);
+  assert.equal(waterOf(data, '2026-12-29'), 0);
+  assert.equal(didText(data, day, 'water'), 'Drank 1.05 L');
+  assert.deepEqual([litres(2000), litres(250)], ['2 L', '0.25 L']);
+});
+
+test('water and food from Health are read in common units', () => {
+  const day = local(30, 0);
+  const read = readHealthUrl(
+    link(
+      ['water', day, day, '1.5', 'L'],
+      ['food', day, day, '1,850', 'kcal'],
+      ['water', local(29, 0), day, '10', 'fl oz_us'],
+    ),
+  );
+  assert.deepEqual(read.health, [
+    { day: '2026-12-30', kind: 'waterMl', value: 1500 },
+    { day: '2026-12-30', kind: 'foodKcal', value: 1850 },
+    { day: '2026-12-29', kind: 'waterMl', value: 296 },
+  ]);
+});
+
+test('distance is told as a walk to a place', () => {
+  const place = { name: 'Station', km: 10 };
+  assert.deepEqual(journeyOf(5, place), { part: 0.5, text: '50% of the way to Station' });
+  assert.equal(journeyOf(10, place).text, 'Like walking from home to Station');
+  assert.deepEqual(journeyOf(24.9, place), { part: 1, text: 'Like walking from home to Station 2.4 times' });
+  assert.equal(journeyOf(9.999, place).text, '99% of the way to Station', 'never says 100% too early');
+  assert.match(journeyOf(1.8, null).text, /^50% of the length of Marine Drive/);
+  assert.match(journeyOf(20, null).text, /^As far as the height of Mount Everest, 2.2 times$/);
+  assert.ok(isPlace(place));
+  for (const bad of [null, { name: ' ', km: 5 }, { name: 'A', km: 0 }, { name: 'A', km: NaN }, { name: 'A' }]) {
+    assert.equal(isPlace(bad), false);
+  }
+});
+
+test('stress waits for enough usual days, then compares with them', () => {
+  const days = (hrv: number[], resting?: number[]): Health =>
+    Object.fromEntries(
+      hrv.map((hrvMs, i) => [
+        addDays('2026-12-30', i - hrv.length + 1),
+        { hrvMs, ...(resting && { restingHeartRate: resting[i] }) },
+      ]),
+    );
+  const level = (health: Health) => stressOf(health, '2026-12-30').level;
+  assert.deepEqual(stressOf({}, '2026-12-30'), { level: null, known: 0 });
+  assert.deepEqual(stressOf(days([50, 52, 48]), '2026-12-30'), { level: null, known: 2 });
+  assert.equal(level(days([50, 52, 48, 51, 49, 50])), 'Usual');
+  assert.equal(level(days([50, 52, 48, 51, 49, 30])), 'High');
+  assert.equal(level(days([50, 52, 48, 51, 49, 44])), 'Raised');
+  assert.equal(level(days([50, 52, 48, 51, 49, 70])), 'Low');
+  assert.equal(level(days([50, 52, 48, 51, 49, 50], [60, 61, 59, 60, 60, 72])), 'High');
+  const old = days([50, 52, 48, 51, 49, 50]);
+  assert.deepEqual(stressOf(old, '2027-01-02'), { level: null, known: 5 }, 'old values are not news');
 });

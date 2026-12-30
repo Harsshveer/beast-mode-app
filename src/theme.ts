@@ -20,7 +20,7 @@ export const type = {
   hero: { color: colors.text, fontSize: 38, lineHeight: 44, fontWeight: '300', letterSpacing: -1.2 },
   heroStrong: { fontWeight: '600' },
   title: { color: colors.text, fontSize: 19, fontWeight: '600', letterSpacing: -0.3 },
-  number: { color: colors.text, fontSize: 28, fontWeight: '300', letterSpacing: -0.8, fontVariant: ['tabular-nums'] },
+  number: { color: colors.text, fontSize: 28, fontWeight: '400', letterSpacing: -0.8, fontVariant: ['tabular-nums'] },
   body: { color: colors.muted, fontSize: 16, lineHeight: 22 },
   small: { color: colors.muted, fontSize: 14 },
 } as const;

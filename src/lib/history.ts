@@ -2,26 +2,31 @@ import { dayCounts, doneItems, isRestItem, ITEM_IDS, type ItemId } from './check
 import { addDays, toDate } from './days.ts';
 import type { Data } from './db.ts';
 import { hoursText, SLEEP_GOAL_HOURS } from './health.ts';
+import { litres, waterOf } from './water.ts';
 
 const number = (value: number) => value.toLocaleString('en-IN');
 
 // The first day with anything saved. Days before it were never tracked, so they are never shown as missed.
-export function firstDay({ checks, steps, health }: Data): string | null {
-  return [checks, steps, health].flatMap((days) => Object.keys(days)).sort()[0] ?? null;
+export function firstDay({ checks, steps, health, water }: Data): string | null {
+  return [checks, steps, health, water].flatMap((days) => Object.keys(days)).sort()[0] ?? null;
 }
 
-// How much of an item was done, from 0 to 1. Steps and sleep are measured; the rest is done or not.
-export function progressOf({ checks, steps, health }: Data, day: string, item: ItemId): number {
+// How much of an item was done, from 0 to 1. Steps, sleep and water are measured; the rest is done or not.
+export function progressOf(data: Data, day: string, item: ItemId): number {
+  const { checks, steps, health } = data;
   if (doneItems(checks, day).includes(item)) return 1;
   if (item === 'steps' && steps[day]) return Math.min(steps[day].steps / steps[day].goal, 1);
   if (item === 'sleep') return Math.min((health[day]?.sleepHours ?? 0) / SLEEP_GOAL_HOURS, 1);
+  if (item === 'water') return Math.min(waterOf(data, day) / data.waterGoal, 1);
   return 0;
 }
 
 // What was really done, next to what was planned.
-export function didText({ checks, steps, health }: Data, day: string, item: ItemId): string {
+export function didText(data: Data, day: string, item: ItemId): string {
+  const { checks, steps, health } = data;
   if (item === 'steps' && steps[day]) return `${number(steps[day].steps)} of ${number(steps[day].goal)} steps`;
   if (item === 'sleep' && health[day]?.sleepHours) return `Slept ${hoursText(health[day].sleepHours)}`;
+  if (item === 'water' && waterOf(data, day)) return `Drank ${litres(waterOf(data, day))}`;
   if (isRestItem(day, item)) return 'Rested';
   return doneItems(checks, day).includes(item) ? 'Done' : 'Not done';
 }

@@ -6,20 +6,27 @@ import type { Backup } from './backup';
 import type { ItemId } from './checklist';
 import { addDays, toDate, toDay } from './days';
 import {
+  addDrink,
   loadData,
   loadSync,
   migrate,
   replaceData,
   saveCheck,
+  saveFeel,
   saveHealth,
+  savePlace,
   saveStepGoal,
   saveSteps,
   saveSync,
+  saveWaterGoal,
+  undoDrink,
   type Data,
   type SyncState,
 } from './db';
 import type { HealthImport } from './health';
+import type { Place } from './journey';
 import type { StepReading } from './steps';
+import type { Feel } from './stress';
 
 function openStore() {
   const db = openDatabaseSync('beast-mode.db');
@@ -32,6 +39,11 @@ type Actions = {
   addSteps: (readings: StepReading[]) => void;
   addHealth: (data: HealthImport) => void;
   setStepGoal: (goal: number) => void;
+  drink: (day: string, ml: number) => void;
+  undoDrink: (day: string) => void;
+  setWaterGoal: (goal: number) => void;
+  setFeel: (day: string, feel: Feel) => void;
+  setPlace: (place: Place | null) => void;
   restore: (backup: Backup) => void;
   setSync: (change: Partial<Record<keyof SyncState, number>>) => void;
 };
@@ -63,6 +75,26 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       },
       setStepGoal: (goal) => {
         saveStepGoal(db, goal, toDay(new Date()));
+        reload();
+      },
+      drink: (day, ml) => {
+        addDrink(db, day, ml);
+        reload();
+      },
+      undoDrink: (day) => {
+        undoDrink(db, day);
+        reload();
+      },
+      setWaterGoal: (goal) => {
+        saveWaterGoal(db, goal, toDay(new Date()));
+        reload();
+      },
+      setFeel: (day, feel) => {
+        saveFeel(db, day, feel);
+        reload();
+      },
+      setPlace: (place) => {
+        savePlace(db, place);
         reload();
       },
       restore: (backup) => {

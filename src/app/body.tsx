@@ -6,6 +6,7 @@ import { Rise } from '@/components/motion';
 import { Screen } from '@/components/screen';
 import { SleepCard } from '@/components/sleep-card';
 import { StatTile } from '@/components/stat-tile';
+import { StressCard } from '@/components/stress-card';
 import { Trend } from '@/components/trend';
 import { addDays, toDate, toDay } from '@/lib/days';
 import { hoursText, latestWith, type HealthDay, type HealthKind } from '@/lib/health';
@@ -102,8 +103,12 @@ export default function Body() {
         </Rise>
       )}
 
+      <Rise order={1}>
+        <StressCard today={today} />
+      </Rise>
+
       {rows.map((row, index) => (
-        <Rise key={row[0].kind} order={index + 1}>
+        <Rise key={row[0].kind} order={index + 2}>
           <View style={styles.tiles}>
             {row.map(({ kind, label, value, note }) => (
               <StatTile key={kind} label={label} value={value} note={note}>

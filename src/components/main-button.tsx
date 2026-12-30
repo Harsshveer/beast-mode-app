@@ -13,7 +13,9 @@ export function MainButton({ label, onPress, outline = false, disabled = false }
       onPress={onPress}
       style={[styles.button, outline && styles.outline, disabled && styles.dim]}
     >
-      <Text style={[styles.label, outline && styles.outlineLabel]}>{label}</Text>
+      <Text adjustsFontSizeToFit numberOfLines={1} style={[styles.label, outline && styles.outlineLabel]}>
+        {label}
+      </Text>
     </Squish>
   );
 }
@@ -30,6 +32,6 @@ const styles = StyleSheet.create({
   },
   outline: { backgroundColor: 'transparent', borderWidth: 1.5, borderColor: colors.green },
   dim: { opacity: 0.6 },
-  label: { color: colors.background, fontSize: 18, fontWeight: '800' },
+  label: { color: colors.background, fontSize: 18, fontWeight: '700' },
   outlineLabel: { color: colors.green },
 });

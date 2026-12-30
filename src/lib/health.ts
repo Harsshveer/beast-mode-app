@@ -21,11 +21,21 @@ const RANGE = {
   systolic: [50, 260],
   diastolic: [30, 200],
   weightKg: [0.01, 400],
+  waterMl: [1, 20000],
+  foodKcal: [1, 20000],
 } as const;
 export type HealthKind = keyof typeof RANGE;
 export const HEALTH_KINDS = Object.keys(RANGE) as HealthKind[];
 // These build up during a day or a night. For all others the newest value is the right one.
-export const TOTALS: HealthKind[] = ['activeKcal', 'sleepHours', 'deepHours', 'lightHours', 'remHours'];
+export const TOTALS: HealthKind[] = [
+  'activeKcal',
+  'sleepHours',
+  'deepHours',
+  'lightHours',
+  'remHours',
+  'waterMl',
+  'foodKcal',
+];
 export type HealthDay = Partial<Record<HealthKind, number>>;
 export type Health = Record<string, HealthDay>;
 export type HealthReading = { day: string; kind: HealthKind; value: number };
@@ -69,10 +79,21 @@ const MEASURED: Record<string, { kind: HealthKind; digits: number; convert?: (va
 const stageOf = (value: string): HealthKind | null =>
   /deep/i.test(value) ? 'deepHours' : /rem/i.test(value) ? 'remHours' : /core|light/i.test(value) ? 'lightHours' : null;
 
+const ENERGY = { kcal: 1, cal: 1, kj: 1 / 4.184 };
 const UNITS: Record<string, Record<string, number>> = {
   distance: { km: 1000, m: 1, mi: 1609.344 },
-  energy: { kcal: 1, cal: 1, kj: 1 / 4.184 },
+  energy: ENERGY,
+  food: ENERGY,
+  water: { ml: 1, l: 1000, 'fl oz': 29.5735, 'fl oz us': 29.5735 },
   weight: { kg: 1, g: 0.001, lb: 0.45359237, lbs: 0.45359237, st: 6.35029318 },
+};
+
+// Kinds with one value for a day, and how many digits to keep.
+const DAILY: Record<string, { kind: HealthKind; digits: number }> = {
+  energy: { kind: 'activeKcal', digits: 0 },
+  food: { kind: 'foodKcal', digits: 0 },
+  water: { kind: 'waterMl', digits: 0 },
+  weight: { kind: 'weightKg', digits: 1 },
 };
 
 const HOUR = 3600000;
@@ -125,16 +146,12 @@ export function readHealthUrl(url: string): HealthImport {
 
     const value = Number(valueText.replace(/[,\s]/g, ''));
     if (!(value > 0)) continue;
-    const factor = UNITS[kind]?.[unitText.trim().toLowerCase()];
+    const factor = UNITS[kind]?.[unitText.trim().toLowerCase().replace('_', ' ')];
     if (kind === 'steps' && value < 200000) steps.set(day, Math.round(value));
     else if (kind === 'distance' && factor) meters.set(day, value * factor);
-    else if (kind === 'energy' && factor)
-      readings.push({
-        day,
-        kind: 'activeKcal',
-        value: Math.round(value * factor),
-      });
-    else if (kind === 'weight' && factor) readings.push({ day, kind: 'weightKg', value: round(value * factor, 1) });
+    else if (DAILY[kind] && factor) {
+      readings.push({ day, kind: DAILY[kind].kind, value: round(value * factor, DAILY[kind].digits) });
+    }
   }
 
   for (const [day, night] of nights) {
