@@ -100,9 +100,9 @@ export const BeastWidget = (props: WidgetProps, environment: Environment) => {
     steps !== undefined && readAt
       ? `at ${new Date(readAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`
       : 'Open the app';
-  const weekMeters = props.runs
-    .filter(({ day }) => day > keyOf(dayBefore(7)) && day <= today)
-    .reduce((sum, { meters }) => sum + meters, 0);
+  const week = props.runs.filter(({ day }) => day > keyOf(dayBefore(7)) && day <= today);
+  const weekMeters = week.reduce((sum, { meters }) => sum + meters, 0);
+  const weekSprints = week.reduce((sum, { sprints }) => sum + sprints, 0);
 
   // ----- What a tap changes -----
   const change = (day: { done: ItemId[]; water: number }, tap: WidgetTap) => ({
@@ -355,7 +355,7 @@ export const BeastWidget = (props: WidgetProps, environment: Environment) => {
   // ----- Run -----
   if (environment.widgetName === 'BeastRun') {
     const last = props.lastRun;
-    const week = (
+    const total = (
       <VStack alignment="leading" spacing={1}>
         <HStack spacing={5}>
           <Image systemName="figure.run" size={15} color={green} />
@@ -367,7 +367,7 @@ export const BeastWidget = (props: WidgetProps, environment: Environment) => {
         <Spacer />
         <Words size={36} weight="light">{`${(weekMeters / 1000).toFixed(1)} km`}</Words>
         <Words size={13} color={muted}>
-          in the last 7 days
+          {weekSprints ? `7 days, ${weekSprints} sprint${weekSprints === 1 ? '' : 's'}` : 'in the last 7 days'}
         </Words>
         <Spacer />
         <HStack modifiers={[frame({ maxWidth: 1000, minHeight: 32 }), background(solid, shapes.capsule())]}>
@@ -377,14 +377,14 @@ export const BeastWidget = (props: WidgetProps, environment: Environment) => {
         </HStack>
       </VStack>
     );
-    const side = 84;
+    const side = 76;
     return (
       <Page url="beastmode:///run" scene>
         {small ? (
-          week
+          total
         ) : (
           <HStack spacing={20}>
-            {week}
+            {total}
             <VStack spacing={5} modifiers={[frame({ width: 124 })]}>
               {last?.dots.length ? (
                 <ZStack modifiers={[frame({ width: side + 6, height: side + 6 }), accessibilityHidden()]}>

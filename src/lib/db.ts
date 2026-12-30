@@ -50,6 +50,11 @@ export function migrate(db: Db) {
       db.execSync(`PRAGMA user_version = ${step + 1}`);
     });
   }
+  // Runs saved before sprints were counted. Their places are still there, so count them now.
+  const old = db.getAllSync<{ id: number }>(
+    `SELECT id FROM runs WHERE summary IS NOT NULL AND summary NOT LIKE '%"sprints"%'`,
+  );
+  for (const { id } of old) saveSummary(db, id);
 }
 
 export function loadData(db: Db): Data {
@@ -327,6 +332,9 @@ export const loadAllRuns = (db: Db): Run[] =>
     .getAllSync<{ id: number }>('SELECT id FROM runs WHERE summary IS NOT NULL ORDER BY id')
     .map(({ id }) => loadRun(db, id)!);
 
+const saveSummary = (db: Db, id: number) =>
+  db.runSync('UPDATE runs SET summary = ? WHERE id = ?', JSON.stringify(summaryOf(loadRun(db, id)!)), id);
+
 const putPoint = (db: Db, run: number, part: number, [t, lat, lon, alt]: Point) =>
   db.runSync(
     'INSERT INTO run_points (run, part, t, lat, lon, alt) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING',
@@ -423,8 +431,7 @@ export function finishRun(db: Db, now: number): number {
   if (!active) throw new Error('No run is being recorded.');
   db.withTransactionSync(() => {
     pauseRun(db, now);
-    const summary = JSON.stringify(summaryOf(loadRun(db, active.id)!));
-    db.runSync('UPDATE runs SET summary = ? WHERE id = ?', summary, active.id);
+    saveSummary(db, active.id);
   });
   return active.id;
 }

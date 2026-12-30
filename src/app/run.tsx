@@ -12,7 +12,7 @@ import { MainButton } from '@/components/main-button';
 import { Squish } from '@/components/motion';
 import { RouteMap } from '@/components/route-map';
 import { lastWeight } from '@/lib/db';
-import { clockText, kcalOf, kmText, metersOf, movingMsOf, paceText, type Sport } from '@/lib/run';
+import { clockText, kcalOf, kmText, metersOf, movingMsOf, paceText, sprintsOf, type Sport } from '@/lib/run';
 import {
   discardTracking,
   pauseTracking,
@@ -100,7 +100,15 @@ export default function RunPage() {
 
   const meters = live ? metersOf(live.parts) : 0;
   const ms = live ? movingMsOf(live.parts, now) : 0;
+  const sprints = live ? sprintsOf(live.parts).length : 0;
   const kg = live ? (live.weightKg ?? lastWeight(data.health)) : null;
+
+  // A buzz for each new sprint, so nobody has to look at the screen.
+  const counted = useRef(sprints);
+  useEffect(() => {
+    if (sprints > counted.current) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    counted.current = sprints;
+  }, [sprints]);
 
   const save = () =>
     run(async () => {
@@ -156,8 +164,9 @@ export default function RunPage() {
               <View style={styles.stats}>
                 <Stat label="Time" value={clockText(ms)} />
                 <Stat label="Per km" value={paceText(meters, ms)} />
+                {live?.sport === 'run' && <Stat label="Sprints" value={String(sprints)} />}
                 <Stat
-                  label="kcal, about"
+                  label="kcal"
                   value={live && kg !== null ? String(kcalOf({ sport: live.sport, meters, movingMs: ms }, kg)) : '–'}
                 />
               </View>

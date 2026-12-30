@@ -11,11 +11,12 @@ import { RouteShape } from '@/components/route-shape';
 import { Screen } from '@/components/screen';
 import { Zoom } from '@/components/zoom';
 import { addDays } from '@/lib/days';
-import { clockText, kmText, paceText, readGpx, runDay, type RunSummary } from '@/lib/run';
+import { clockText, kmText, paceText, readGpx, runDay, sprintText, type RunSummary } from '@/lib/run';
 import { useLiveRun } from '@/lib/run-tracker';
 import { useStore, useToday } from '@/lib/store';
 import { type } from '@/theme';
 
+const sprintSum = (runs: RunSummary[]) => String(runs.reduce((sum, { sprints }) => sum + sprints, 0));
 const kmSum = (runs: RunSummary[]) => `${kmText(runs.reduce((sum, { meters }) => sum + meters, 0))} km`;
 
 export default function Runs() {
@@ -56,6 +57,8 @@ export default function Runs() {
             facts={[
               { label: 'Last 30 days', value: kmSum(since(30)) },
               { label: 'All together', value: kmSum(runs) },
+              { label: 'Sprints, last 7 days', value: sprintSum(since(7)) },
+              { label: 'Sprints, all together', value: sprintSum(runs) },
               { label: 'Longest', value: `${kmText(Math.max(...runs.map(({ meters }) => meters)))} km` },
               { label: 'Saved', value: `${runs.length} ${runs.length === 1 ? 'run or walk' : 'runs and walks'}` },
             ]}
@@ -80,6 +83,7 @@ export default function Runs() {
                 <Text style={type.number}>{kmText(run.meters)} km</Text>
                 <Text style={type.small}>
                   {clockText(run.movingMs)}, {paceText(run.meters, run.movingMs)} /km
+                  {run.sprints > 0 && `, ${sprintText(run.sprints)}`}
                 </Text>
               </View>
             </GlassCard>

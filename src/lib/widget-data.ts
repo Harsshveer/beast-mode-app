@@ -21,7 +21,7 @@ export type WidgetProps = {
   needed: number;
   stepGoal: number;
   waterGoal: number;
-  runs: { day: string; meters: number }[];
+  runs: { day: string; meters: number; sprints: number }[];
   lastRun?: { km: string; time: string; pace: string; dots: number[][] };
   // Steps the widget counted itself, added by patches/expo-widgets.
   live?: { day: string; steps: number; at: number };
@@ -90,7 +90,7 @@ export function widgetProps(data: Data, today: string, now: number): WidgetProps
     stepGoal: data.stepGoal,
     waterGoal: data.waterGoal,
     runs: data.runs
-      .map((run) => ({ day: runDay(run), meters: run.meters }))
+      .map((run) => ({ day: runDay(run), meters: run.meters, sprints: run.sprints }))
       .filter(({ day }) => day > addDays(today, -7) && day <= today),
     ...(last && {
       lastRun: {

@@ -18,6 +18,7 @@ export type RunSummary = {
   movingMs: number;
   meters: number;
   climb: number;
+  sprints: number;
   shape: [x: number, y: number][][];
 };
 
@@ -105,6 +106,61 @@ export function splitsOf(parts: Part[]): Split[] {
   if (meters >= 10) splits.push({ km: splits.length + 1, meters, ms });
   return splits;
 }
+
+// Metres a second. 16 km/h is far above jogging, and slow enough for a beginner's sprint.
+export const SPRINT_SPEED = 16 / 3.6;
+const STILL_SPRINTING = 13 / 3.6;
+export const SPRINT_MS = 3000;
+const AROUND = 2;
+
+export type Sprint = { started: number; ms: number; meters: number; top: number };
+
+// The speed from each place to the next. Taking the middle one of five neighbours removes single GPS jumps
+// and still keeps the start and the end of a sprint where they were.
+function speedsOf({ points }: Part): number[] {
+  const steps = points
+    .slice(1)
+    .map((point, i) => (metersBetween(points[i], point) / Math.max(point[0] - points[i][0], 1)) * 1000);
+  return steps.map((_, i) => {
+    const near = steps.slice(Math.max(i - AROUND, 0), i + AROUND + 1).sort((a, b) => a - b);
+    return near[Math.floor((near.length - 1) / 2)];
+  });
+}
+
+export const topSpeedOf = (parts: Part[]) => parts.reduce((top, part) => Math.max(top, ...speedsOf(part)), 0);
+
+// Fast stretches: at least 3 seconds at sprint speed. Slowing down a little in the middle does not make it two.
+export function sprintsOf(parts: Part[]): Sprint[] {
+  const sprints: Sprint[] = [];
+  for (const part of parts) {
+    let sprint: (Sprint & { fastMs: number }) | null = null;
+    const close = () => {
+      if (sprint && sprint.fastMs >= SPRINT_MS) {
+        const { started, ms, meters, top } = sprint;
+        sprints.push({ started, ms, meters, top });
+      }
+      sprint = null;
+    };
+    speedsOf(part).forEach((speed, i) => {
+      const [from, to] = [part.points[i], part.points[i + 1]];
+      if (speed < (sprint ? STILL_SPRINTING : SPRINT_SPEED)) {
+        close();
+        return;
+      }
+      const ms = to[0] - from[0];
+      sprint ??= { started: from[0], ms: 0, meters: 0, top: 0, fastMs: 0 };
+      sprint.ms += ms;
+      sprint.meters += metersBetween(from, to);
+      sprint.top = Math.max(sprint.top, speed);
+      if (speed >= SPRINT_SPEED) sprint.fastMs += ms;
+    });
+    close();
+  }
+  return sprints;
+}
+
+export const sprintText = (count: number) => `${count} ${count === 1 ? 'sprint' : 'sprints'}`;
+export const speedText = (metersPerSecond: number) => `${(metersPerSecond * 3.6).toFixed(1)} km/h`;
 
 // ACSM's formula for the energy of running and walking on flat ground. It is an estimate.
 export function kcalOf({ sport, meters, movingMs }: Pick<RunSummary, 'sport' | 'meters' | 'movingMs'>, kg: number) {
@@ -236,6 +292,7 @@ export function summaryOf({ sport, source, weightKg, parts }: Run): Omit<RunSumm
     movingMs: movingMsOf(parts, parts.at(-1)!.ended ?? parts.at(-1)!.started),
     meters: Math.round(metersOf(parts)),
     climb: Math.round(climbOf(parts)),
+    sprints: sprintsOf(parts).length,
     shape: shapeOf(parts),
   };
 }

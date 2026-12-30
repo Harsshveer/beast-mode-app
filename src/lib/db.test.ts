@@ -420,3 +420,19 @@ test('taps on a widget are saved once, damaged ones never', () => {
   assert.deepEqual(plain(loadData(db).water[TODAY]), [500, 500]);
   assert.deepEqual(loadChecks(db)[TODAY], ['water']);
 });
+
+test('runs saved before sprints were counted get their count', () => {
+  const { db } = open();
+  migrate(db);
+  // Seven places a second apart, 6 metres each.
+  const points = Array.from({ length: 7 }, (_, i): Point => [1.8e12 + i * 1000, 10 + (i * 6) / 111195, -40, null]);
+  const id = addRun(db, {
+    ...{ sport: 'run', source: 'app', weightKg: null },
+    parts: [{ started: points[0][0], ended: points[6][0], points }],
+  });
+  db.runSync("UPDATE runs SET summary = json_remove(summary, '$.sprints') WHERE id = ?", id);
+  assert.equal(loadData(db).runs[0].sprints, undefined);
+  migrate(db);
+  assert.equal(loadData(db).runs[0].sprints, 1);
+  assert.equal(loadData(db).runs[0].meters, 36);
+});

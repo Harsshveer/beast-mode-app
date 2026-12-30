@@ -12,7 +12,19 @@ import { StravaCard } from '@/components/strava-card';
 import { Zoom } from '@/components/zoom';
 import { lastWeight, loadRun } from '@/lib/db';
 import { openDb } from '@/lib/open-db';
-import { boxOf, cameraOver, clockText, kcalOf, kmText, paceText, splitsOf } from '@/lib/run';
+import {
+  boxOf,
+  cameraOver,
+  clockText,
+  kcalOf,
+  kmText,
+  paceText,
+  speedText,
+  splitsOf,
+  sprintsOf,
+  sprintText,
+  topSpeedOf,
+} from '@/lib/run';
 import { useStore } from '@/lib/store';
 import { colors, type } from '@/theme';
 
@@ -37,6 +49,9 @@ export default function RunDetail() {
   const { sport, meters, movingMs, climb, started } = summary;
   const box = boxOf(run.parts);
   const splits = splitsOf(run.parts);
+  const sprints = sprintsOf(run.parts);
+  const topSpeed = topSpeedOf(run.parts);
+  const bestSprint = Math.max(...sprints.map(({ top }) => top));
   const whole = splits.filter((split) => split.meters === 1000);
   const speedOf = (split: (typeof splits)[number]) => split.meters / Math.max(split.ms, 1);
   const fastest = Math.max(...splits.map(speedOf));
@@ -121,8 +136,39 @@ export default function RunDetail() {
         </GlassCard>
       </Rise>
 
-      {splits.length > 0 && (
+      {(sport === 'run' || sprints.length > 0) && (
         <Rise order={2}>
+          <GlassCard style={styles.splits}>
+            <Text style={type.title}>{sprints.length ? sprintText(sprints.length) : 'No sprints this time'}</Text>
+            {sprints.map((sprint, i) => (
+              <View key={sprint.started} accessible style={styles.split}>
+                <Text style={[type.body, styles.km]}>{i + 1}</Text>
+                <View style={styles.track}>
+                  <View
+                    style={[
+                      styles.bar,
+                      { width: `${(sprint.top / bestSprint) * 100}%` },
+                      sprint.top === bestSprint && styles.best,
+                    ]}
+                  />
+                  <Text style={type.small}>
+                    {Math.round(sprint.meters)} m in {Math.round(sprint.ms / 1000)} s
+                  </Text>
+                </View>
+                <Text style={[type.title, styles.pace]}>{speedText(sprint.top)}</Text>
+              </View>
+            ))}
+            <Text style={type.small}>
+              {sprints.length === 0 && topSpeed > 0 && `Your top speed was ${speedText(topSpeed)}. `}A sprint counts
+              from 16 km/h, held for 3 seconds. GPS needs open sky, and very short sprints can be missed. Warm up first,
+              and walk until you breathe calmly before the next one.
+            </Text>
+          </GlassCard>
+        </Rise>
+      )}
+
+      {splits.length > 0 && (
+        <Rise order={3}>
           <GlassCard style={styles.splits}>
             <Text style={type.title}>Each kilometre</Text>
             {splits.map((split) => (
@@ -147,7 +193,7 @@ export default function RunDetail() {
         </Rise>
       )}
 
-      <Rise order={3}>
+      <Rise order={4}>
         <StravaCard run={run} />
       </Rise>
       <MainButton label="Delete this run" outline onPress={remove} />

@@ -17,7 +17,9 @@ import {
   paceText,
   readGpx,
   splitsOf,
+  sprintsOf,
   summaryOf,
+  topSpeedOf,
   toGpx,
   type Part,
   type Point,
@@ -210,4 +212,50 @@ test('the camera flies along the way and turns the short way', () => {
   near((box.north - box.south) / north(1500), 1, 0.001);
   assert.ok(cameraOver(box, 1, 0).altitude > cameraOver(box, 1, 60).altitude);
   assert.equal(boxOf([]), null);
+});
+
+// One place each second, straight on, with these speeds in metres a second.
+const atSpeeds = (speeds: number[], shake: (i: number) => number = () => 0): Part => {
+  let meters = 0;
+  const points: Point[] = [0, ...speeds].map((speed, i) => {
+    meters += speed;
+    return [START + i * 1000, 10 + north(meters + shake(i)), -40, null];
+  });
+  return { started: START, ended: points.at(-1)![0], points };
+};
+const times = (count: number, speed: number): number[] => Array(count).fill(speed);
+const JOG = times(30, 2.5);
+
+test('sprints are counted, jogging is not', () => {
+  assert.deepEqual(sprintsOf([]), []);
+  assert.deepEqual(sprintsOf([atSpeeds(JOG)]), []);
+  assert.deepEqual(sprintsOf([atSpeeds(times(300, 4))]), [], 'a fast run at 14 km/h is no sprint');
+  const part = atSpeeds([...JOG, ...times(8, 6.5), ...JOG, ...times(5, 7), ...JOG]);
+  const [first, second, ...more] = sprintsOf([part]);
+  assert.equal(more.length, 0);
+  assert.deepEqual([first.started, first.ms, second.ms], [START + 30000, 8000, 5000]);
+  near(first.meters, 52);
+  near(first.top, 6.5, 0.01);
+  near(topSpeedOf([part]), 7, 0.01);
+});
+
+test('a GPS jump or a very short burst is no sprint, a small dip does not split one', () => {
+  assert.deepEqual(sprintsOf([atSpeeds([...JOG, 12, ...JOG, 11, 11, ...JOG])]), []);
+  assert.equal(sprintsOf([atSpeeds([...JOG, ...times(5, 6), 4, 4, 4, ...times(5, 6), ...JOG])]).length, 1);
+  assert.equal(sprintsOf([atSpeeds([...JOG, ...times(5, 6), ...times(4, 1), ...times(5, 6), ...JOG])]).length, 2);
+});
+
+test('shaking places change neither count', () => {
+  // About a metre off, back and forth, as a phone does under open sky.
+  const shake = (i: number) => Math.sin(i * 1.9) * 0.6 + Math.sin(i * 0.7) * 0.8;
+  assert.equal(sprintsOf([atSpeeds(times(600, 2.8), shake)]).length, 0);
+  const set = Array.from({ length: 6 }, () => [...JOG, ...times(9, 6)]).flat();
+  assert.equal(sprintsOf([atSpeeds([...set, ...JOG], shake)]).length, 6);
+});
+
+test('a sprint is counted while the run still goes on, and a break ends it', () => {
+  const going = { ...atSpeeds([...JOG, ...times(5, 6)]), ended: null };
+  assert.equal(sprintsOf([going]).length, 1);
+  const second = straight(60, 6, START + 100000, 500);
+  assert.equal(sprintsOf([going, second]).length, 2);
 });
