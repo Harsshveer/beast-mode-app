@@ -5,7 +5,7 @@ import { makeBackup, readBackup } from './backup.ts';
 import { currentStreak, dayCounts, doneItems, ITEM_IDS, ITEMS_NEEDED, type Checks, type ItemId } from './checklist.ts';
 import { addDays, isDay, toDay } from './days.ts';
 import { average, didText, lastDays, lastWeeks, monthOf, progressGrid } from './history.ts';
-import { isHealthUrl, readHealthUrl } from './health.ts';
+import { isHealthUrl, latestWith, readHealthUrl } from './health.ts';
 import { dayRange, readableDays } from './steps.ts';
 
 // 2026-12-27 is a Sunday.
@@ -64,7 +64,7 @@ test('bad backup files are refused', () => {
   assert.throws(() => readBackup('hello'), /not a Beast Mode backup/);
   assert.throws(() => readBackup('null'), /not a Beast Mode backup/);
   assert.throws(() => readBackup(file({ app: 'other' })), /not a Beast Mode backup/);
-  assert.throws(() => readBackup(file({ version: 4 })), /newer version/);
+  assert.throws(() => readBackup(file({ version: 5 })), /newer version/);
   const damaged = [[], null, { '2026-02-30': [] }, { '2026-12-29': ['eggs'] }, { '2026-12-29': 'water' }];
   for (const checks of damaged) assert.throws(() => readBackup(file({ checks })), /damaged/);
   assert.throws(() => readBackup(file({ createdAt: 'yesterday' })), /damaged/);
@@ -159,7 +159,36 @@ test('a night belongs to its morning, and overlapping parts count once', () => {
       ['sleep', local(29, 5), local(29, 4), 'REM', ''],
     ),
   );
-  assert.deepEqual(health, [{ day: '2026-12-29', kind: 'sleepHours', value: 7.5 }]);
+  assert.deepEqual(health, [
+    { day: '2026-12-29', kind: 'sleepHours', value: 7.5 },
+    { day: '2026-12-29', kind: 'lightHours', value: 3 },
+  ]);
+});
+
+test('ring values are averaged for the day, and odd ones are left out', () => {
+  const values = (...lines: [string, string][]) => {
+    const { health } = readHealthUrl(link(...lines.map(([kind, list]) => [kind, local(29, 9), '', list])));
+    return Object.fromEntries(health.map((reading) => [reading.kind, reading.value]));
+  };
+  assert.deepEqual(values(['heart', '60 70 80 0 900 x']), { heartRate: 70, heartRateMin: 60, heartRateMax: 80 });
+  assert.deepEqual(values(['resting', '58'], ['resting', '60'], ['hrv', '42.4'], ['breathing', '14.2 14.4']), {
+    restingHeartRate: 59,
+    hrvMs: 42,
+    breathing: 14.3,
+  });
+  assert.deepEqual(values(['oxygen', '0.97 0.99'], ['temperature', '98.6'], ['vo2', '44.1']), {
+    oxygen: 98,
+    temperatureC: 37,
+    vo2max: 44.1,
+  });
+  assert.deepEqual(values(['systolic', '118'], ['diastolic', '76']), { systolic: 118, diastolic: 76 });
+  assert.deepEqual(values(['oxygen', ''], ['heart', '']), {});
+});
+
+test('the newest value of the last week is shown, never an older one', () => {
+  const health = { '2026-12-20': { hrvMs: 40 }, '2026-12-28': { hrvMs: 50 }, '2026-12-29': { oxygen: 97 } };
+  assert.deepEqual(latestWith(health, 'hrvMs', '2026-12-30'), { day: '2026-12-28', entry: { hrvMs: 50 } });
+  assert.equal(latestWith({ '2026-12-20': { hrvMs: 40 } }, 'hrvMs', '2026-12-30'), null);
 });
 
 test('other links are not Health links', () => {

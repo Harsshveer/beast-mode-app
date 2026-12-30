@@ -13,7 +13,6 @@ import { WidgetTestCard } from '@/components/widget-test-card';
 import { makeBackup, readBackup } from '@/lib/backup';
 import { toDay } from '@/lib/days';
 import type { Data } from '@/lib/db';
-import { getHealthShortcut } from '@/lib/health-shortcut';
 import { useStore } from '@/lib/store';
 import { colors, type } from '@/theme';
 
@@ -52,12 +51,17 @@ export default function Settings() {
       const file = new File(Paths.cache, `beast-mode-backup-${toDay(now)}.json`);
       file.create({ overwrite: true });
       file.writeSync(makeBackup(data, now));
-      await Sharing.shareAsync(file.uri, { UTI: 'public.json', mimeType: 'application/json' });
+      await Sharing.shareAsync(file.uri, {
+        UTI: 'public.json',
+        mimeType: 'application/json',
+      });
     });
 
   const restore = () =>
     run('Restore failed', async () => {
-      const picked = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true });
+      const picked = await DocumentPicker.getDocumentAsync({
+        copyToCacheDirectory: true,
+      });
       if (picked.canceled) return;
       const backup = readBackup(new File(picked.assets[0].uri).textSync());
       const replace = () =>
@@ -91,15 +95,6 @@ export default function Settings() {
         </Text>
         <MainButton label="Save a backup" onPress={backUp} disabled={busy} />
         <MainButton label="Restore a backup" outline onPress={restore} disabled={busy} />
-      </GlassCard>
-
-      <GlassCard style={styles.card}>
-        <Text style={type.title}>Apple Health</Text>
-        <Text style={type.body}>
-          A small Apple Shortcut reads steps, distance, calories, sleep and weight from Health and gives them to this
-          app. Add it once, then use Sync Health on the Today screen.
-        </Text>
-        <MainButton label="Get the shortcut" outline onPress={getHealthShortcut} />
       </GlassCard>
 
       <WidgetTestCard />

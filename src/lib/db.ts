@@ -1,12 +1,17 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { isItemId, type Checks, type ItemId } from './checklist.ts';
-import { SLEEP_GOAL_HOURS, type Health, type HealthImport, type HealthKind } from './health.ts';
+import { SLEEP_GOAL_HOURS, TOTALS, type Health, type HealthImport, type HealthKind } from './health.ts';
 import { isStepGoal, STEP_GOAL, type StepDay, type StepReading, type Steps } from './steps.ts';
 
 type Db = Pick<SQLiteDatabase, 'execSync' | 'runSync' | 'getAllSync' | 'getFirstSync' | 'withTransactionSync'>;
 
-export type Data = { checks: Checks; steps: Steps; stepGoal: number; health: Health };
+export type Data = {
+  checks: Checks;
+  steps: Steps;
+  stepGoal: number;
+  health: Health;
+};
 
 // Only ever add to the end: each phone runs the steps it has not run yet, so updates keep the data.
 const MIGRATIONS = [
@@ -41,9 +46,11 @@ export function loadData(db: Db): Data {
     steps[day] = entry;
   }
   const health: Health = {};
-  for (const { day, kind, value } of db.getAllSync<{ day: string; kind: HealthKind; value: number }>(
-    'SELECT day, kind, value FROM health',
-  )) {
+  for (const { day, kind, value } of db.getAllSync<{
+    day: string;
+    kind: HealthKind;
+    value: number;
+  }>('SELECT day, kind, value FROM health')) {
     (health[day] ??= {})[kind] = value;
   }
   return { checks, steps, stepGoal: loadStepGoal(db), health };
@@ -85,17 +92,18 @@ function putSteps(db: Db, readings: StepReading[]) {
 }
 
 // Apple Health already joins the iPhone and a watch, so its steps are compared with ours and never added.
-// Weight takes the newest value; the others only grow, because the oldest day can arrive cut short.
+// Totals only grow, because the oldest day can arrive cut short. Measured values take the newest one.
 export function saveHealth(db: Db, { steps, health }: HealthImport) {
   db.withTransactionSync(() => {
     putSteps(db, steps);
     for (const { day, kind, value } of health) {
       db.runSync(
         `INSERT INTO health (day, kind, value) VALUES (?, ?, ?) ON CONFLICT (day, kind) DO UPDATE
-         SET value = CASE WHEN kind = 'weightKg' THEN excluded.value ELSE max(value, excluded.value) END`,
+         SET value = CASE WHEN ? THEN max(value, excluded.value) ELSE excluded.value END`,
         day,
         kind,
         value,
+        TOTALS.includes(kind) ? 1 : 0,
       );
       if (kind === 'sleepHours' && value >= SLEEP_GOAL_HOURS) saveCheck(db, day, 'sleep', true);
     }
@@ -111,11 +119,43 @@ export function saveStepGoal(db: Db, goal: number, today: string) {
   });
 }
 
-const putStepGoal = (db: Db, goal: number) =>
+const putSetting = (db: Db, key: string, value: number | string) =>
   db.runSync(
-    "INSERT INTO settings (key, value) VALUES ('stepGoal', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-    goal,
+    'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value',
+    key,
+    value,
   );
+const putStepGoal = (db: Db, goal: number) => putSetting(db, 'stepGoal', goal);
+
+// Belongs to this iPhone, so it is not part of a backup. Times are in milliseconds.
+export type SyncState = {
+  auto: boolean;
+  last: number | null;
+  tried: number | null;
+};
+
+// Auto sync starts by itself after the first sync that worked, unless it was switched off.
+export function loadSync(db: Db): SyncState {
+  const rows = db.getAllSync<{ key: string; value: unknown }>(
+    "SELECT key, value FROM settings WHERE key LIKE 'sync.%'",
+  );
+  const saved = (key: string) => {
+    const value = rows.find((row) => row.key === `sync.${key}`)?.value;
+    return typeof value === 'number' ? value : null;
+  };
+  const last = saved('last');
+  return {
+    auto: (saved('auto') ?? (last === null ? 0 : 1)) === 1,
+    last,
+    tried: saved('tried'),
+  };
+}
+
+export function saveSync(db: Db, change: Partial<Record<keyof SyncState, number>>) {
+  db.withTransactionSync(() => {
+    for (const [key, value] of Object.entries(change)) putSetting(db, `sync.${key}`, value);
+  });
+}
 
 // All or nothing: if one row fails, the old data stays. Parts missing from an older backup are left alone.
 export function replaceData(db: Db, { checks, steps, stepGoal, health }: { checks: Checks } & Partial<Data>) {

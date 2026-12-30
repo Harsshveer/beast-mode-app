@@ -1,8 +1,11 @@
 """Builds the unsigned "Beast Mode Health" shortcut: python health-shortcut/make.py OUTPUT
 
-The shortcut runs on the iPhone. It reads the last 7 days from Apple Health and opens beastmode://health?d=...
+The shortcut runs on the iPhone. It reads Apple Health and opens beastmode://health?d=... with the numbers.
 One line per value: kind, start, end, value, unit, with tabs between them. src/lib/health.ts reads them.
 It holds no personal data, and the numbers go straight to the app, never over the internet.
+
+Finding nothing can stop a shortcut, and Shortcuts cannot catch that. So each group goes in its own link,
+and the groups most likely to have data go first.
 """
 
 import plistlib
@@ -11,16 +14,24 @@ import uuid
 
 DAYS = 7
 # Label in the Find Health Samples list, and the kind the app knows.
-# Grouped by day, Health gives its own total, so an iPhone and a watch are never counted twice.
-# Empty days are filled with 0, because an empty result can stop a shortcut. The app skips zeros.
-DAILY = [
-    ("Steps", "steps"),
-    ("Walking + Running Distance", "distance"),
-    ("Active Calories", "energy"),
+# Grouped by day, Health gives its own total, so an iPhone, a ring and a watch are never counted twice.
+# Only for things that add up: Shortcuts would also add up heart rates. Empty days are filled with 0, which the app skips.
+DAILY = [("Steps", "steps"), ("Walking + Running Distance", "distance"), ("Active Calories", "energy")]
+SLEEP = ("Sleep", "sleep")
+# All values of today in one line. The app makes the average.
+TODAY = [("Heart Rate", "heart"), ("Heart Rate Variability", "hrv")]
+# Few values, so each one of the last 7 days gets its own line.
+SINGLE = [("Resting Heart Rate", "resting")]
+# Not every ring has these.
+RARE_TODAY = [("Oxygen Saturation", "oxygen"), ("Respiratory Rate", "breathing"), ("Body Temperature", "temperature")]
+RARE_SINGLE = [
+    ("VO2 Max", "vo2"),
     ("Weight", "weight"),
+    ("Systolic Blood Pressure", "systolic"),
+    ("Diastolic Blood Pressure", "diastolic"),
 ]
-# Sleep cannot be grouped. It goes last in its own link, so a week without sleep data cannot stop the rest.
-SLEEP = [("Sleep", "sleep")]
+MOST_TODAY = 300
+MOST_SINGLE = 14
 
 actions = []
 
@@ -48,8 +59,9 @@ def text(*parts):
     return {"Value": {"string": string, "attachmentsByRange": places}, "WFSerializationType": "WFTextTokenString"}
 
 
-def find(label, by_day):
+def find(label, by_day=False, today=False, most=None):
     grouping = {"WFHKSampleFilteringGroupBy": "Day", "WFHKSampleFilteringFillMissing": True} if by_day else {}
+    limit = {"WFContentItemLimitNumber": most} if most else {}
     rows = [
         {
             "Bounded": True,
@@ -60,7 +72,7 @@ def find(label, by_day):
         },
         {
             "Bounded": True,
-            "Operator": 1001,
+            "Operator": 1002 if today else 1001,
             "Property": "Start Date",
             "Removable": False,
             "Values": {"Number": DAYS, "Unit": 16},
@@ -77,14 +89,15 @@ def find(label, by_day):
             "WFSerializationType": "WFContentPredicateTableTemplate",
         },
         WFContentItemSortProperty="Start Date",
-        WFContentItemSortOrder="Oldest First",
-        WFContentItemLimitEnabled=False,
+        WFContentItemSortOrder="Latest First",
+        WFContentItemLimitEnabled=most is not None,
+        **limit,
         **grouping,
     )
 
 
-def lines(label, kind, by_day):
-    found = find(label, by_day)
+def lines(label, kind, **how):
+    found = find(label, **how)
     loop = str(uuid.uuid4()).upper()
     item = {"Type": "Variable", "VariableName": "Repeat Item"}
     as_sample = [{"CoercionItemClass": "WFHKSampleContentItem", "Type": "WFCoercionVariableAggrandizement"}]
@@ -102,10 +115,19 @@ def lines(label, kind, by_day):
     return add("text.combine", WFTextSeparator="New Lines", text=value(results))
 
 
-def send(kinds, by_day):
+def today_line(label, kind):
+    found = find(label, today=True, most=MOST_TODAY)
+    values = add("properties.health.quantity", WFContentItemPropertyName="Value", WFInput=value(found))
+    joined = add("text.combine", WFTextSeparator="Spaces", text=value(values))
+    now = {"Type": "CurrentDate"}
+    day = add("format.date", WFDate=text(now), WFDateFormatStyle="ISO 8601", WFISO8601IncludeTime=True)
+    return add("gettext", WFTextActionText=text(kind, "\t", day, "\t\t", joined))
+
+
+def send(*results):
     parts = []
-    for label, kind in kinds:
-        parts += [lines(label, kind, by_day), "\n"]
+    for result in results:
+        parts += [result, "\n"]
     body = add("gettext", WFTextActionText=text(*parts))
     encoded = add("urlencode", WFEncodeMode="Encode", WFInput=text(body))
     link = add("url", WFURLActionURL=text("beastmode://health?d=", encoded))
@@ -113,8 +135,13 @@ def send(kinds, by_day):
 
 
 def build():
-    send(DAILY, by_day=True)
-    send(SLEEP, by_day=False)
+    send(*[lines(label, kind, by_day=True) for label, kind in DAILY])
+    send(lines(*SLEEP))
+    for single, today in ((SINGLE, TODAY), (RARE_SINGLE, RARE_TODAY)):
+        for label, kind in today:
+            send(today_line(label, kind))
+        for label, kind in single:
+            send(lines(label, kind, most=MOST_SINGLE))
     return {
         "WFWorkflowActions": actions,
         "WFWorkflowClientVersion": "3100.0.4.2",

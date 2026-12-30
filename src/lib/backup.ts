@@ -4,11 +4,21 @@ import type { Data } from './db.ts';
 import { isHealthValue } from './health.ts';
 import { isStepGoal, type StepDay } from './steps.ts';
 
-// Version 1 had only the checklist. Version 2 added steps, version 3 Apple Health.
-export type Backup = { app: 'beast-mode'; version: 1 | 2 | 3; createdAt: string; checks: Checks } & Partial<Data>;
+// Version 1 had only the checklist. Version 2 added steps, version 3 Apple Health, version 4 more kinds of it.
+export type Backup = {
+  app: 'beast-mode';
+  version: 1 | 2 | 3 | 4;
+  createdAt: string;
+  checks: Checks;
+} & Partial<Data>;
 
 export function makeBackup(data: Data, now: Date): string {
-  const backup: Backup = { app: 'beast-mode', version: 3, createdAt: now.toISOString(), ...data };
+  const backup: Backup = {
+    app: 'beast-mode',
+    version: 4,
+    createdAt: now.toISOString(),
+    ...data,
+  };
   return JSON.stringify(backup, null, 2);
 }
 
@@ -46,7 +56,7 @@ export function readBackup(text: string): Backup {
     throw new Error('This file is not a Beast Mode backup.');
   }
   if (data?.app !== 'beast-mode') throw new Error('This file is not a Beast Mode backup.');
-  if (![1, 2, 3].includes(data.version as number)) {
+  if (![1, 2, 3, 4].includes(data.version as number)) {
     throw new Error('This backup is from a newer version of the app. Update the app first.');
   }
 

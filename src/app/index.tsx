@@ -8,7 +8,6 @@ import { Confetti } from '@/components/confetti';
 import { Dots } from '@/components/dots';
 import { Gauge } from '@/components/gauge';
 import { GlassCard } from '@/components/glass-card';
-import { HealthCard } from '@/components/health-card';
 import { ItemRing } from '@/components/item-ring';
 import { MainButton } from '@/components/main-button';
 import { Pulse, Rise, Squish } from '@/components/motion';
@@ -18,15 +17,17 @@ import { WeekCard } from '@/components/week-card';
 import { currentStreak, doneItems, ITEM_IDS, ITEMS_NEEDED } from '@/lib/checklist';
 import { toDate } from '@/lib/days';
 import { hoursText, SLEEP_GOAL_HOURS } from '@/lib/health';
-import { syncHealth } from '@/lib/health-shortcut';
 import { useStore, useToday } from '@/lib/store';
-import { useHealthLinks } from '@/lib/use-health-links';
 import { useStepCounter } from '@/lib/use-step-counter';
 import { useTick } from '@/lib/use-tick';
 import { colors, GAP, type } from '@/theme';
 
 const longDate = (day: string) =>
-  toDate(day).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+  toDate(day).toLocaleDateString('en-GB', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  });
 const withCommas = (value: number) => value.toLocaleString('en-IN');
 
 function greeting(hour = new Date().getHours()) {
@@ -36,13 +37,12 @@ function greeting(hour = new Date().getHours()) {
 }
 
 export default function Today() {
-  const { data, addSteps, addHealth } = useStore();
+  const { data, addSteps } = useStore();
   const { checks, steps, stepGoal, health } = data;
   const { autoTick, toggle } = useTick();
   const router = useRouter();
   const today = useToday();
   const counter = useStepCounter(today, addSteps);
-  useHealthLinks(addHealth);
   const [pastDay, setPastDay] = useState<string | null>(null);
   const day = pastDay ?? today;
 
@@ -155,10 +155,6 @@ export default function Today() {
           ))}
           {pastDay && <MainButton label="Back to today" outline onPress={() => setPastDay(null)} />}
         </GlassCard>
-      </Rise>
-
-      <Rise order={3}>
-        <HealthCard entry={health[day]} onSync={syncHealth} />
       </Rise>
     </Screen>
   );

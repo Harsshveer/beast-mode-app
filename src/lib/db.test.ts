@@ -6,7 +6,17 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 
 import type { Checks } from './checklist.ts';
-import { loadData, migrate, replaceData, saveCheck, saveHealth, saveStepGoal, saveSteps } from './db.ts';
+import {
+  loadData,
+  loadSync,
+  migrate,
+  replaceData,
+  saveCheck,
+  saveHealth,
+  saveStepGoal,
+  saveSteps,
+  saveSync,
+} from './db.ts';
 
 const loadChecks = (db: Parameters<typeof migrate>[0]) => loadData(db).checks;
 
@@ -160,4 +170,31 @@ test('8 hours of sleep ticks sleep; weight takes the newest value', () => {
   saveHealth(db, { steps: [], health: [{ day, kind: 'sleepHours', value: 2 }] });
   assert.deepEqual(loadChecks(db), { [day]: ['sleep'] });
   assert.deepEqual({ ...loadData(db).health[day] }, { sleepHours: 8, weightKg: 50 });
+});
+
+test('a measured value is replaced by the newest one, a total never goes down', () => {
+  const { db } = open();
+  migrate(db);
+  const send = (heartRate: number, activeKcal: number) =>
+    saveHealth(db, {
+      steps: [],
+      health: [
+        { day: TODAY, kind: 'heartRate', value: heartRate },
+        { day: TODAY, kind: 'activeKcal', value: activeKcal },
+      ],
+    });
+  send(80, 300);
+  send(70, 200);
+  assert.deepEqual({ ...loadData(db).health[TODAY] }, { heartRate: 70, activeKcal: 300 });
+});
+
+test('auto sync starts after the first sync, and stays off when switched off', () => {
+  const { db } = open();
+  migrate(db);
+  assert.deepEqual(loadSync(db), { auto: false, last: null, tried: null });
+  saveSync(db, { last: 1000 });
+  assert.equal(loadSync(db).auto, true);
+  saveSync(db, { auto: 0 });
+  saveSync(db, { last: 2000, tried: 1500 });
+  assert.deepEqual(loadSync(db), { auto: false, last: 2000, tried: 1500 });
 });

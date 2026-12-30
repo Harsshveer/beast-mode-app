@@ -5,14 +5,26 @@ import { AppState } from 'react-native';
 import type { Backup } from './backup';
 import type { ItemId } from './checklist';
 import { addDays, toDate, toDay } from './days';
-import { loadData, migrate, replaceData, saveCheck, saveHealth, saveStepGoal, saveSteps, type Data } from './db';
+import {
+  loadData,
+  loadSync,
+  migrate,
+  replaceData,
+  saveCheck,
+  saveHealth,
+  saveStepGoal,
+  saveSteps,
+  saveSync,
+  type Data,
+  type SyncState,
+} from './db';
 import type { HealthImport } from './health';
 import type { StepReading } from './steps';
 
 function openStore() {
   const db = openDatabaseSync('beast-mode.db');
   migrate(db);
-  return { db, saved: loadData(db) };
+  return { db, saved: loadData(db), savedSync: loadSync(db) };
 }
 
 type Actions = {
@@ -21,14 +33,16 @@ type Actions = {
   addHealth: (data: HealthImport) => void;
   setStepGoal: (goal: number) => void;
   restore: (backup: Backup) => void;
+  setSync: (change: Partial<Record<keyof SyncState, number>>) => void;
 };
 
-const StoreContext = createContext<(Actions & { data: Data }) | null>(null);
+const StoreContext = createContext<(Actions & { data: Data; sync: SyncState }) | null>(null);
 
 // The phone's database is the truth; the copy in memory is only for drawing the screens.
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const [{ db, saved }] = useState(openStore);
+  const [{ db, saved, savedSync }] = useState(openStore);
   const [data, setData] = useState(saved);
+  const [sync, setSync] = useState(savedSync);
 
   const actions = useMemo<Actions>(() => {
     const reload = () => setData(loadData(db));
@@ -43,6 +57,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       },
       addHealth: (health) => {
         saveHealth(db, health);
+        saveSync(db, { last: Date.now() });
+        setSync(loadSync(db));
         reload();
       },
       setStepGoal: (goal) => {
@@ -53,10 +69,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         replaceData(db, backup);
         reload();
       },
+      setSync: (change) => {
+        saveSync(db, change);
+        setSync(loadSync(db));
+      },
     };
   }, [db]);
 
-  const store = useMemo(() => ({ data, ...actions }), [data, actions]);
+  const store = useMemo(() => ({ data, sync, ...actions }), [data, sync, actions]);
   return <StoreContext value={store}>{children}</StoreContext>;
 }
 
