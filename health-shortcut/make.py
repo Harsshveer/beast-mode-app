@@ -3,8 +3,10 @@
 The shortcut runs on the iPhone. It reads Apple Health and opens beastmode://health?d=... with the numbers.
 src/lib/health.ts reads them. It holds no personal data, and the numbers go straight to the app, never over the internet.
 
-Opening the app sends the Shortcuts app to the background, where iOS soon stops it. So everything that matters
-goes in one link at the very end. Only the kinds that not every ring has come after it, in a second link.
+A kind that Apple Health has never had a value for shows an alert, and that alert ends the whole shortcut before
+anything is sent. Seen on the iPhone with heart rate variability. So only kinds that are surely there are read:
+the iPhone counts steps, distance and calories itself, and the ring brings sleep and heart rate.
+All of it goes in one link at the very end.
 
 Daily totals: one line per day with kind, start, end, value, unit, with tabs between them.
 Everything else: whole columns, "@sleep", all starts, "@@", all values, "@@", all ends. A variable with many items
@@ -20,21 +22,6 @@ DAYS = 7
 # Grouped by day, Health gives its own total, so an iPhone, a ring and a watch are never counted twice.
 # Only for things that add up: Shortcuts would also add up heart rates. Empty days are filled with 0, which the app skips.
 DAILY = [("Steps", "steps"), ("Walking + Running Distance", "distance"), ("Active Calories", "energy")]
-# Label, kind, days back, most values.
-MAIN = [
-    ("Heart Rate", "heart", 2, 600),
-    ("Heart Rate Variability", "hrv", DAYS, 300),
-    ("Resting Heart Rate", "resting", DAYS, 14),
-]
-RARE = [
-    ("Oxygen Saturation", "oxygen", 2, 200),
-    ("Respiratory Rate", "breathing", 2, 200),
-    ("Body Temperature", "temperature", 2, 100),
-    ("VO2 Max", "vo2", DAYS, 14),
-    ("Systolic Blood Pressure", "systolic", DAYS, 14),
-    ("Diastolic Blood Pressure", "diastolic", DAYS, 14),
-]
-
 actions = []
 
 
@@ -146,8 +133,9 @@ def send(*results):
 def build():
     totals = [lines(label, kind, by_day=True) for label, kind in DAILY]
     sleep = columns("Sleep", "sleep", ends=True)
-    send(*totals, sleep, *[columns(*row) for row in MAIN])
-    send(*[columns(*row) for row in RARE], lines("Weight", "weight", most=14))
+    # The newest values of the last two days, enough for one whole night.
+    heart = columns("Heart Rate", "heart", days=2, most=600)
+    send(*totals, sleep, heart)
     return {
         "WFWorkflowActions": actions,
         "WFWorkflowClientVersion": "3100.0.4.2",
