@@ -10,6 +10,8 @@ import { HistoryChart } from '@/components/history-chart';
 import { MainButton } from '@/components/main-button';
 import { Rise } from '@/components/motion';
 import { Screen } from '@/components/screen';
+import { RecoveryCard } from '@/components/recovery-card';
+import { NightCard, SleepHabitsCard, SleepTimelineCard } from '@/components/night-card';
 import { StressCard } from '@/components/stress-card';
 import { WaterCard } from '@/components/water-card';
 import { WeightForm } from '@/components/weight-form';
@@ -33,7 +35,7 @@ import { firstDay } from '@/lib/history';
 import { lookOf } from '@/lib/looks';
 import { useStore, useToday } from '@/lib/store';
 import { useTick } from '@/lib/use-tick';
-import { colors, type } from '@/theme';
+import { colors, tintOf, type } from '@/theme';
 
 const longDate = (day: string) =>
   toDate(day).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -64,12 +66,14 @@ function MeasurePage({ id }: { id: MeasureId }) {
   const spot = spots.find(({ key }) => key === picked) ?? known.at(-1) ?? spots.at(-1)!;
   const more = spot.days.length === 1 ? measure.more?.(data, spot.days[0]) : null;
   const goal = measure.goal?.(data);
+  // One night or one day is picked in the chart. A week has no single night.
+  const day = spot.days.length === 1 && spot.value !== null ? spot.days[0] : null;
 
   return (
     <Screen header>
       <View accessible style={styles.head}>
         <View style={styles.name}>
-          <SymbolView name={measure.icon} size={22} tintColor={colors.green} />
+          <SymbolView name={measure.icon} size={22} tintColor={tintOf(id)} />
           <Text accessibilityRole="header" style={type.title}>
             {measure.title}
           </Text>
@@ -80,6 +84,22 @@ function MeasurePage({ id }: { id: MeasureId }) {
         <Text style={[type.body, styles.when]}>{spot.title}</Text>
         {more && <Text style={[type.body, styles.when]}>{more}</Text>}
       </View>
+
+      {id === 'sleep' && day && (
+        <>
+          <Rise order={0}>
+            <NightCard key={day} night={data.nights[day]} />
+          </Rise>
+          <Rise order={1}>
+            <RecoveryCard data={data} day={day} />
+          </Rise>
+        </>
+      )}
+      {id === 'recovery' && (
+        <Rise order={0}>
+          <RecoveryCard data={data} day={day ?? today} />
+        </Rise>
+      )}
 
       <Rise order={0}>
         <GlassCard style={styles.card}>
@@ -100,6 +120,7 @@ function MeasurePage({ id }: { id: MeasureId }) {
                 spots={spots}
                 total={measure.total}
                 goal={goal}
+                blue={id === 'water'}
                 show={measure.show}
                 selected={spot.key}
                 onSelect={setPicked}
@@ -111,6 +132,12 @@ function MeasurePage({ id }: { id: MeasureId }) {
         </GlassCard>
       </Rise>
 
+      {id === 'sleep' && (
+        <>
+          {day && data.nights[day] && <SleepTimelineCard key={day} night={data.nights[day]} />}
+          <SleepHabitsCard nights={data.nights} today={today} />
+        </>
+      )}
       {id === 'water' && (
         <Rise order={1}>
           <WaterCard day={today} />

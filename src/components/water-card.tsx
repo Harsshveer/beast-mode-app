@@ -77,7 +77,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 22,
-    backgroundColor: colors.green,
+    backgroundColor: colors.water,
   },
   label: { color: colors.background, fontSize: 16, fontWeight: '700' },
   undo: {

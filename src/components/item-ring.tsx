@@ -4,7 +4,7 @@ import Animated, { useAnimatedProps, useSharedValue, withDelay, withSpring } fro
 import Svg, { Circle } from 'react-native-svg';
 
 import { ITEM_IDS, type ItemId } from '@/lib/checklist';
-import { colors } from '@/theme';
+import { colors, tintOf } from '@/theme';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 const GAP = 0.018;
@@ -17,7 +17,7 @@ export function ItemRing({ done, size, width, children }: Props) {
     <View style={{ width: size, height: size }}>
       <Svg width={size} height={size} style={styles.fromTop}>
         {ITEM_IDS.map((item, index) => (
-          <Piece key={item} on={done.includes(item)} index={index} size={size} width={width} />
+          <Piece key={item} on={done.includes(item)} index={index} color={tintOf(item)} size={size} width={width} />
         ))}
       </Svg>
       <View style={styles.middle}>{children}</View>
@@ -25,9 +25,9 @@ export function ItemRing({ done, size, width, children }: Props) {
   );
 }
 
-type PieceProps = { on: boolean; index: number; size: number; width: number };
+type PieceProps = { on: boolean; index: number; color: string; size: number; width: number };
 
-function Piece({ on, index, size, width }: PieceProps) {
+function Piece({ on, index, color, size, width }: PieceProps) {
   const radius = (size - width) / 2;
   const around = 2 * Math.PI * radius;
   const start = (index / ITEM_IDS.length + GAP / 2) * around;
@@ -48,7 +48,7 @@ function Piece({ on, index, size, width }: PieceProps) {
   return (
     <>
       <Circle {...circle} stroke={colors.empty} strokeDasharray={[length, around]} />
-      <AnimatedCircle {...circle} stroke={colors.green} animatedProps={animatedProps} />
+      <AnimatedCircle {...circle} stroke={color} animatedProps={animatedProps} />
     </>
   );
 }

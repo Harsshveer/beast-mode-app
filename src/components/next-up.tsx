@@ -9,7 +9,7 @@ import { clockText, kmText, metersOf, movingMsOf } from '@/lib/run';
 import { useLiveRun, useNow } from '@/lib/run-tracker';
 import { useStore, useToday } from '@/lib/store';
 import { useTick } from '@/lib/use-tick';
-import { colors, type } from '@/theme';
+import { colors, tintOf, type } from '@/theme';
 
 // The main button, just above the tabs where the thumb rests: the run going on, or the next open item of today.
 export function NextUp() {
@@ -51,7 +51,7 @@ function NextItem() {
   const { title, icon } = lookOf(today, next);
   return (
     <View style={styles.bar}>
-      <SymbolView name={icon} size={22} tintColor={colors.green} />
+      <SymbolView name={icon} size={22} tintColor={tintOf(next)} />
       <Text numberOfLines={1} style={[type.title, styles.name]}>
         {title}
       </Text>

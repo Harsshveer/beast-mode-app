@@ -5,7 +5,7 @@ import { Pop, Squish } from './motion';
 import { Zoom } from './zoom';
 import { isRestItem, type ItemId } from '@/lib/checklist';
 import { lookOf } from '@/lib/looks';
-import { colors, type } from '@/theme';
+import { colors, tintOf, type } from '@/theme';
 
 // `auto` says why the app ticked this item by itself. It then cannot be unticked.
 type Props = { day: string; item: ItemId; done: boolean; auto?: string; onToggle: () => void };
@@ -17,7 +17,7 @@ export function ChecklistRow({ day, item, done, auto, onToggle }: Props) {
   return (
     <View style={styles.row}>
       <Zoom href={`/detail/${item}`} arrow={false} style={styles.open}>
-        <SymbolView name={icon} size={24} tintColor={done ? colors.green : colors.muted} />
+        <SymbolView name={icon} size={24} tintColor={done ? tintOf(item) : colors.muted} />
         <View style={styles.words}>
           <Text style={[type.title, done && styles.done]}>{title}</Text>
           <Text style={type.small}>{hint}</Text>
@@ -35,7 +35,7 @@ export function ChecklistRow({ day, item, done, auto, onToggle }: Props) {
           <SymbolView
             name={done ? 'checkmark.circle.fill' : 'circle'}
             size={30}
-            tintColor={done ? colors.green : colors.muted}
+            tintColor={done ? tintOf(item) : colors.muted}
           />
         </Pop>
       </Squish>

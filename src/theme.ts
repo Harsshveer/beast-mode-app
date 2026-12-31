@@ -1,8 +1,11 @@
-// Two colours: black and green. The bright green is only for what matters: done, now, and the main button.
+// Black and green. The bright green is only for what matters: done, now, and the main button.
+// Blue is only for water.
 export const colors = {
   background: '#000000',
   green: '#3DF070',
   greenDark: '#0E8F3B',
+  water: '#38B6FF',
+  waterDark: '#0B63C7',
   text: '#FFFFFF',
   muted: '#B4C2B8',
   line: 'rgba(210,255,225,0.16)',
@@ -12,6 +15,18 @@ export const colors = {
   inkMuted: '#4C5A50',
   error: '#FF8A80',
 };
+
+export const tintOf = (item: string) => (item === 'water' ? colors.water : colors.green);
+
+// Each kind of sleep also has its own row and name, so the colour is never the only sign.
+export const stageColors = {
+  awake: colors.paper,
+  bed: colors.paper,
+  rem: colors.green,
+  light: '#7FA98C',
+  deep: colors.greenDark,
+  asleep: colors.green,
+} as const;
 
 export const GAP = 24;
 

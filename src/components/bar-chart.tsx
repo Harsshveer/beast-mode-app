@@ -7,10 +7,10 @@ const HEIGHT = 150;
 const LABEL = 24;
 
 export type Bar = { key: string; label: string; spoken: string; value: number | null };
-type Props = { bars: Bar[]; goal?: number; selected: string; onSelect: (key: string) => void };
+type Props = { bars: Bar[]; goal?: number; blue?: boolean; selected: string; onSelect: (key: string) => void };
 
 // One bar for each day. A tap picks a day. A day without a number has no bar, only its place.
-export function BarChart({ bars, goal, selected, onSelect }: Props) {
+export function BarChart({ bars, goal, blue, selected, onSelect }: Props) {
   const grown = useRunning(1);
   const most = Math.max(...bars.map(({ value }) => value ?? 0), goal ?? 0, 1);
   return (
@@ -33,7 +33,8 @@ export function BarChart({ bars, goal, selected, onSelect }: Props) {
                     style={[
                       styles.bar,
                       { height: Math.max((value / most) * HEIGHT * grown, 4) },
-                      on && styles.selected,
+                      blue && styles.blue,
+                      on && (blue ? styles.blueOn : styles.selected),
                     ]}
                   />
                 ) : (
@@ -65,6 +66,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.greenDark,
   },
   selected: { backgroundColor: colors.green },
+  blue: { backgroundColor: colors.waterDark },
+  blueOn: { backgroundColor: colors.water },
   none: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.empty },
   label: { ...type.small, height: LABEL, lineHeight: LABEL },
   labelOn: { color: colors.text, fontWeight: '600' },

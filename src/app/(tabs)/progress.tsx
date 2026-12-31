@@ -7,17 +7,17 @@ import { Choice } from '@/components/choice';
 import { GlassCard } from '@/components/glass-card';
 import { Graph3D } from '@/components/graph-3d';
 import { JourneyCard } from '@/components/journey-card';
-import { MonthCard } from '@/components/month-card';
 import { Rise } from '@/components/motion';
 import { Screen } from '@/components/screen';
+import { WeekCard } from '@/components/week-card';
 import { Zoom } from '@/components/zoom';
 import { doneItems, ITEM_IDS } from '@/lib/checklist';
-import { addDays, toDate } from '@/lib/days';
+import { toDate } from '@/lib/days';
 import { average, didText, lastDays, lastWeeks, monthOf, progressGrid } from '@/lib/history';
 import { itemTitle, lookOf } from '@/lib/looks';
 import { useStore, useToday } from '@/lib/store';
 import { litres } from '@/lib/water';
-import { colors, type } from '@/theme';
+import { colors, tintOf, type } from '@/theme';
 
 const RANGES = [
   { value: 'days', label: '7 days' },
@@ -29,12 +29,11 @@ export default function Progress() {
   const { data } = useStore();
   const today = useToday();
   const [pickedDay, setPickedDay] = useState<string | null>(null);
-  const [shownMonth, setShownMonth] = useState<string | null>(null);
   const [range, setRange] = useState<(typeof RANGES)[number]['value']>('days');
   const [row, setRow] = useState<number | null>(null);
 
   const day = pickedDay ?? today;
-  const month = monthOf(data, shownMonth ?? today, today);
+  const month = monthOf(data, today, today);
   const done = doneItems(data.checks, day);
 
   const columns = range === 'days' ? lastDays(today) : lastWeeks(today);
@@ -42,11 +41,6 @@ export default function Progress() {
   const overall = average(row === null ? grid.flat() : grid[row]);
   const percent = overall === null ? 'Nothing tracked yet' : `${Math.round(overall * 100)}% of the plan done`;
   const name = row === null ? 'Everything' : itemTitle(ITEM_IDS[row]);
-
-  const moveMonth = (months: -1 | 1) => {
-    const first = `${(shownMonth ?? today).slice(0, 7)}-01`;
-    setShownMonth(addDays(first, months < 0 ? -1 : 31).slice(0, 7) + '-01');
-  };
 
   return (
     <Screen>
@@ -78,7 +72,7 @@ export default function Progress() {
       </Rise>
 
       <Rise order={2}>
-        <MonthCard data={data} month={month} today={today} selected={day} onSelect={setPickedDay} onMove={moveMonth} />
+        <WeekCard checks={data.checks} today={today} selected={day} onSelect={setPickedDay} />
       </Rise>
 
       <Rise order={3}>
@@ -103,7 +97,7 @@ export default function Progress() {
                   : hint;
             return (
               <Zoom key={item} href={`/detail/${item}`} arrow={false} style={styles.row}>
-                <SymbolView name={icon} size={22} tintColor={isDone ? colors.green : colors.muted} />
+                <SymbolView name={icon} size={22} tintColor={isDone ? tintOf(item) : colors.muted} />
                 <View style={styles.words}>
                   <Text style={type.title}>{title}</Text>
                   <Text style={type.small}>Plan: {plan}</Text>
@@ -112,7 +106,7 @@ export default function Progress() {
                 <SymbolView
                   name={isDone ? 'checkmark.circle.fill' : 'circle.dashed'}
                   size={26}
-                  tintColor={isDone ? colors.green : colors.muted}
+                  tintColor={isDone ? tintOf(item) : colors.muted}
                 />
               </Zoom>
             );

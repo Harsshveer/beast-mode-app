@@ -23,6 +23,7 @@ import {
   usePlaceAccess,
   whereAmI,
 } from '@/lib/run-tracker';
+import { APP_NAME } from '@/lib/app';
 import { useStore } from '@/lib/store';
 import { colors, type } from '@/theme';
 
@@ -200,7 +201,7 @@ export default function RunPage() {
           ) : access === 'ask' ? (
             <>
               <Text style={type.body}>
-                To draw your way and measure it, Beast Mode needs your location during a run. It stays on this iPhone.
+                To draw your way and measure it, {APP_NAME} needs your location during a run. It stays on this iPhone.
               </Text>
               <MainButton label="Allow location" onPress={() => ask().catch(failed)} />
             </>
@@ -209,7 +210,7 @@ export default function RunPage() {
               <Text style={type.body}>
                 {access === 'rough'
                   ? "Precise Location is off, so the map would be wrong. Turn it on in the iPhone's Settings, under Location."
-                  : "Location is off for Beast Mode. In the iPhone's Settings, set Location to While Using the App."}
+                  : `Location is off for ${APP_NAME}. In the iPhone's Settings, set Location to While Using the App.`}
               </Text>
               <MainButton label="Open Settings" outline onPress={() => Linking.openSettings()} />
             </>

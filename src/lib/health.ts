@@ -1,7 +1,8 @@
 import { addDays, isDay, toDay } from './days.ts';
+import { joinParts, stageOf, timeIn, type Beat, type Nights, type SleepPart, type Stage } from './sleep.ts';
 import type { StepReading } from './steps.ts';
 
-// What the "Beast Mode Health" shortcut can bring from Apple Health, with the smallest and largest value we believe.
+// What our shortcut can bring from Apple Health, with the smallest and largest value we believe.
 // Steps go to the step counter instead. A smart ring gets here through its own app, which writes to Apple Health.
 const RANGE = {
   activeKcal: [0.01, 20000],
@@ -39,7 +40,15 @@ export const TOTALS: HealthKind[] = [
 export type HealthDay = Partial<Record<HealthKind, number>>;
 export type Health = Record<string, HealthDay>;
 export type HealthReading = { day: string; kind: HealthKind; value: number };
-export type HealthImport = { steps: StepReading[]; health: HealthReading[] };
+export type HealthImport = {
+  steps: StepReading[];
+  health: HealthReading[];
+  nights?: Nights;
+  // How many values came for each kind the shortcut asked for. UNREADABLE when they do not fit together.
+  arrived?: Record<string, number>;
+};
+export const UNREADABLE = -1;
+export const STAGE_KINDS = { deep: 'deepHours', light: 'lightHours', rem: 'remHours' } as const;
 
 export const SLEEP_GOAL_HOURS = 8;
 export const sleptEnough = (entry: HealthDay | undefined) => (entry?.sleepHours ?? 0) >= SLEEP_GOAL_HOURS;
@@ -76,9 +85,6 @@ const MEASURED: Record<string, { kind: HealthKind; digits: number; convert?: (va
   diastolic: { kind: 'diastolic', digits: 0 },
 };
 
-const stageOf = (value: string): HealthKind | null =>
-  /deep/i.test(value) ? 'deepHours' : /rem/i.test(value) ? 'remHours' : /core|light/i.test(value) ? 'lightHours' : null;
-
 const ENERGY = { kcal: 1, cal: 1, kj: 1 / 4.184 };
 const UNITS: Record<string, Record<string, number>> = {
   distance: { km: 1000, m: 1, mi: 1609.344 },
@@ -96,38 +102,65 @@ const DAILY: Record<string, { kind: HealthKind; digits: number }> = {
   weight: { kind: 'weightKg', digits: 1 },
 };
 
+// Measured many times a day.
+const CUT_SHORT = new Set(['heart', 'hrv', 'oxygen', 'breathing', 'temperature']);
+
 const HOUR = 3600000;
 const HEALTH_URL = /^beastmode:\/\/\/?health\?d=(.*)$/s;
 
 export const isHealthUrl = (url: string) => HEALTH_URL.test(url);
 
-// One line per value from the shortcut: kind, start, end, value, unit, with tabs between them.
+type Line = [kind: string, start: string, end: string, value: string, unit: string];
+
+// Daily totals come as one line per value: kind, start, end, value, unit, with tabs between them.
+// Long lists come as whole columns, because that is much faster in a shortcut: "@sleep", then all starts,
+// "@@", all values, "@@", all ends. A list that has only its name means that Apple Health has none.
+function linesOf(text: string): { lines: Line[]; lists: Set<string>; arrived: Record<string, number> } {
+  const lines: Line[] = [];
+  const arrived: Record<string, number> = {};
+  const blocks: { kind: string; columns: string[][] }[] = [];
+  let block: (typeof blocks)[number] | null = null;
+  for (const raw of text.split('\n')) {
+    const line = raw.trim();
+    if (line.startsWith('@@')) block?.columns.push([]);
+    else if (line.startsWith('@')) blocks.push((block = { kind: line.slice(1), columns: [[]] }));
+    else if (line.includes('\t')) {
+      const [kind, start = '', end = '', value = '', unit = ''] = line.split('\t');
+      arrived[kind] = (arrived[kind] ?? 0) + 1;
+      lines.push([kind, start, end, value, unit]);
+    } else if (line) block?.columns.at(-1)!.push(line);
+  }
+  for (const { kind, columns } of blocks) {
+    const [starts, values = [], ends] = columns;
+    const fits = starts.length === values.length && (!ends || ends.length === starts.length);
+    arrived[kind] = fits ? starts.length : UNREADABLE;
+    if (fits) starts.forEach((start, i) => lines.push([kind, start, ends?.[i] ?? '', values[i], '']));
+  }
+  return { lines, lists: new Set(blocks.map(({ kind }) => kind)), arrived };
+}
+
 // Lines that make no sense are skipped, so one odd value never stops the rest.
 export function readHealthUrl(url: string): HealthImport {
   const steps = new Map<string, number>();
   const meters = new Map<string, number>();
   const readings: HealthReading[] = [];
   // Per day and kind: the parts of a night, and the measured values.
-  const nights = new Map<string, Partial<Record<HealthKind, [number, number][]>>>();
+  const slept = new Map<string, SleepPart[]>();
+  const beats: Beat[] = [];
   const measured = new Map<string, Partial<Record<HealthKind, number[]>>>();
 
-  for (const line of decodeURIComponent(url.match(HEALTH_URL)?.[1] ?? '').split('\n')) {
-    const [kind, startText = '', endText = '', valueText = '', unitText = ''] = line.trim().split('\t');
+  const { lines, lists, arrived } = linesOf(decodeURIComponent(url.match(HEALTH_URL)?.[1] ?? ''));
+  for (const [kind, startText, endText, valueText, unitText] of lines) {
     const day = startText.slice(0, 10);
     if (!isDay(day)) continue;
 
     if (kind === 'sleep') {
       const start = Date.parse(startText);
       const end = Date.parse(endText);
-      const asleep = !/bed|awake/i.test(valueText);
-      if (!asleep || !(end > start) || end - start > 24 * HOUR) continue;
+      if (!(end > start) || end - start > 24 * HOUR) continue;
       // Sleep that starts after 6 pm belongs to the next morning.
       const morning = toDay(new Date(start + 6 * HOUR));
-      const night = nights.get(morning) ?? {};
-      nights.set(morning, night);
-      (night.sleepHours ??= []).push([start, end]);
-      const stage = stageOf(valueText);
-      if (stage) (night[stage] ??= []).push([start, end]);
+      slept.set(morning, [...(slept.get(morning) ?? []), [start, end, stageOf(valueText)]]);
       continue;
     }
 
@@ -141,6 +174,8 @@ export function readHealthUrl(url: string): HealthImport {
       const entry = measured.get(day) ?? {};
       measured.set(day, entry);
       (entry[measure.kind] ??= []).push(...values);
+      const at = Date.parse(startText);
+      if (kind === 'heart' && lists.has(kind) && values.length === 1 && at) beats.push([at, Math.round(values[0])]);
       continue;
     }
 
@@ -154,19 +189,24 @@ export function readHealthUrl(url: string): HealthImport {
     }
   }
 
-  for (const [day, night] of nights) {
-    for (const [kind, parts] of Object.entries(night)) {
-      readings.push({
-        day,
-        kind: kind as HealthKind,
-        value: round(joinedTime(parts) / HOUR, 2),
-      });
+  beats.sort((a, b) => a[0] - b[0]);
+  const nights: Nights = {};
+  for (const [day, all] of slept) {
+    const parts = joinParts(all);
+    const hours = (stage?: Stage) => round(timeIn(parts, stage) / HOUR, 2);
+    if (!hours()) continue;
+    const [from, to] = [parts[0][0], parts.at(-1)![1]];
+    nights[day] = { parts, beats: beats.filter(([at]) => at >= from && at <= to) };
+    readings.push({ day, kind: 'sleepHours', value: hours() });
+    for (const [stage, kind] of Object.entries(STAGE_KINDS)) {
+      if (hours(stage as Stage)) readings.push({ day, kind, value: hours(stage as Stage) });
     }
   }
-  for (const [day, entry] of measured) {
-    for (const { kind, digits } of Object.values(MEASURED)) {
-      const values = entry[kind];
-      if (!values?.length) continue;
+  for (const [name, { kind, digits }] of Object.entries(MEASURED)) {
+    const days = [...measured.keys()].filter((day) => measured.get(day)![kind]?.length).sort();
+    // A list starts in the middle of its first day, so that day would get a wrong average.
+    for (const day of lists.has(name) && days.length > 1 && CUT_SHORT.has(name) ? days.slice(1) : days) {
+      const values = measured.get(day)![kind]!;
       readings.push({
         day,
         kind,
@@ -192,21 +232,12 @@ export function readHealthUrl(url: string): HealthImport {
       meters: meters.get(day) ?? null,
     })),
     health: readings.filter(({ kind, value }) => isHealthValue(kind, value)),
+    nights,
+    arrived,
   };
 }
 
 const round = (value: number, digits: number) => Number(value.toFixed(digits));
-
-// The iPhone and a watch can both save the same night, so overlapping parts count once.
-function joinedTime(parts: [number, number][]): number {
-  let total = 0;
-  let reached = 0;
-  for (const [start, end] of parts.sort((a, b) => a[0] - b[0])) {
-    total += Math.max(0, end - Math.max(start, reached));
-    reached = Math.max(reached, end);
-  }
-  return total;
-}
 
 export function hoursText(hours: number): string {
   const minutes = Math.round(hours * 60);

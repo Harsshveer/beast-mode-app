@@ -5,6 +5,7 @@ import { addDays, toDate } from './days.ts';
 import type { Data } from './db.ts';
 import { hoursText, SLEEP_GOAL_HOURS, type HealthKind } from './health.ts';
 import { average, firstDay } from './history.ts';
+import { recoveryOf } from './recovery.ts';
 import { LEVELS, stressOf } from './stress.ts';
 import { litres, waterOf } from './water.ts';
 
@@ -110,6 +111,7 @@ export const MEASURES = {
     },
     about: [
       'The night that ended on this morning, from your ring. The total is quite good. The split into deep, light and REM is only a guess, so do not worry about one night.',
+      'Deep sleep comes mostly in the first half of the night and repairs the body. REM comes more towards the morning and helps memory and learning. So a short night cuts off mostly REM.',
       'Teenagers need 8 to 10 hours, adults 7 or more. Muscles recover and grow during sleep. Going to bed at the same time helps the most.',
     ],
   },
@@ -219,6 +221,19 @@ export const MEASURES = {
       'Water and food move it by a kilo or two from one day to the next, so look at the weeks.',
       'Building muscle and growing taller both add weight, and that is good. Talk to a parent and a doctor before trying to lose any.',
       'The run tracker uses it to estimate the calories of a run.',
+    ],
+  },
+  recovery: {
+    title: 'Recovery',
+    icon: 'bolt.heart.fill',
+    of: (data, day) => recoveryOf(data, day)?.score,
+    show: (value) => `${number(value)} of 100`,
+    total: true,
+    more: (data, day) => recoveryOf(data, day)?.level ?? null,
+    about: [
+      "An estimate of this app, not your ring's own score, which never reaches Apple Health. Half of it is last night's sleep. The rest is your HRV and resting heart rate against your own last 30 days.",
+      'After less than 5 hours of sleep it stays at 40 or lower, whatever your heart says.',
+      'Sleep, food and easy days are what raise it. If you feel ill or in pain, rest even when the number is high, and tell a parent.',
     ],
   },
   stress: {

@@ -9,17 +9,19 @@ import { Gauge } from '@/components/gauge';
 import { GlassCard } from '@/components/glass-card';
 import { ItemRing } from '@/components/item-ring';
 import { MainButton } from '@/components/main-button';
+import { MonthCard } from '@/components/month-card';
 import { Pulse, Rise } from '@/components/motion';
 import { PlanCard } from '@/components/plan-card';
 import { RunCard } from '@/components/run-card';
 import { Screen } from '@/components/screen';
 import { StatTile } from '@/components/stat-tile';
 import { WaterCard } from '@/components/water-card';
-import { WeekCard } from '@/components/week-card';
 import { Zoom } from '@/components/zoom';
 import { currentStreak, doneItems, ITEM_IDS, ITEMS_NEEDED } from '@/lib/checklist';
 import { toDate } from '@/lib/days';
 import { hoursText, SLEEP_GOAL_HOURS } from '@/lib/health';
+import { monthOf, nextMonth } from '@/lib/history';
+import { APP_NAME } from '@/lib/app';
 import { useStore, useToday } from '@/lib/store';
 import { useStepCounter } from '@/lib/use-step-counter';
 import { useTick } from '@/lib/use-tick';
@@ -46,7 +48,9 @@ export default function Today() {
   const today = useToday();
   const counter = useStepCounter(today, addSteps);
   const [pastDay, setPastDay] = useState<string | null>(null);
+  const [shownMonth, setShownMonth] = useState<string | null>(null);
   const day = pastDay ?? today;
+  const month = shownMonth ?? day;
 
   const done = doneItems(checks, day);
   const left = ITEMS_NEEDED - done.length;
@@ -93,14 +97,14 @@ export default function Today() {
 
       {counter.access === 'ask' && (
         <GlassCard style={styles.card}>
-          <Text style={type.body}>Your iPhone already counts your steps. Allow Beast Mode to read them.</Text>
+          <Text style={type.body}>Your iPhone already counts your steps. Allow {APP_NAME} to read them.</Text>
           <MainButton label="Count my steps" onPress={counter.ask} />
         </GlassCard>
       )}
       {counter.access === 'blocked' && (
         <GlassCard style={styles.card}>
           <Text style={type.body}>
-            Step counting is off. In the iPhone's Settings, turn on Motion & Fitness for Beast Mode.
+            Step counting is off. In the iPhone's Settings, turn on Motion & Fitness for {APP_NAME}.
           </Text>
           <MainButton label="Open Settings" outline onPress={() => Linking.openSettings()} />
         </GlassCard>
@@ -150,11 +154,13 @@ export default function Today() {
       </Rise>
 
       <Rise order={4}>
-        <WeekCard
-          checks={checks}
+        <MonthCard
+          data={data}
+          month={monthOf(data, month, today)}
           today={today}
           selected={day}
           onSelect={(next) => setPastDay(next === today ? null : next)}
+          onMove={(months) => setShownMonth(nextMonth(month, months))}
         />
       </Rise>
 
@@ -173,7 +179,16 @@ export default function Today() {
               onToggle={() => toggle(day, item)}
             />
           ))}
-          {pastDay && <MainButton label="Back to today" outline onPress={() => setPastDay(null)} />}
+          {pastDay && (
+            <MainButton
+              label="Back to today"
+              outline
+              onPress={() => {
+                setPastDay(null);
+                setShownMonth(null);
+              }}
+            />
+          )}
         </GlassCard>
       </Rise>
     </Screen>

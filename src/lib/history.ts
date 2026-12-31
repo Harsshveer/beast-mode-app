@@ -68,6 +68,10 @@ export function average(values: (number | null)[]): number | null {
 
 export type Month = { cells: (string | null)[]; name: string; counted: number; tracked: number; km: number };
 
+// The first day of the month before or after the one this day is in.
+export const nextMonth = (day: string, months: -1 | 1) =>
+  `${addDays(`${day.slice(0, 7)}-01`, months < 0 ? -1 : 31).slice(0, 7)}-01`;
+
 // The month around a day, with empty cells so that every week starts on Monday.
 export function monthOf(data: Data, day: string, today: string): Month {
   const month = day.slice(0, 7);

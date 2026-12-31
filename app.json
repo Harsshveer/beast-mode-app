@@ -9,8 +9,9 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.harsshveer.beastmode",
-      "buildNumber": "12",
+      "buildNumber": "13",
       "infoPlist": {
+        "CFBundleDisplayName": "Ascend",
         "ITSAppUsesNonExemptEncryption": false
       }
     },
@@ -78,13 +79,13 @@
       [
         "expo-sensors",
         {
-          "motionPermission": "Beast Mode counts your daily steps and distance. They stay on your iPhone."
+          "motionPermission": "Ascend counts your daily steps and distance. They stay on your iPhone."
         }
       ],
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Beast Mode draws your run on a map and measures its distance. The places stay on your iPhone.",
+          "locationWhenInUsePermission": "Ascend draws your run on a map and measures its distance. The places stay on your iPhone.",
           "locationAlwaysPermission": false,
           "locationAlwaysAndWhenInUsePermission": false,
           "isIosBackgroundLocationEnabled": true

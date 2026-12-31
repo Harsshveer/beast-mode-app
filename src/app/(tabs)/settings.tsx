@@ -1,4 +1,3 @@
-import Constants from 'expo-constants';
 import * as DocumentPicker from 'expo-document-picker';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
@@ -9,6 +8,7 @@ import { GlassCard } from '@/components/glass-card';
 import { GoalCard } from '@/components/goal-card';
 import { MainButton } from '@/components/main-button';
 import { Screen } from '@/components/screen';
+import { APP_NAME, BUILD } from '@/lib/app';
 import { makeBackup, readBackup } from '@/lib/backup';
 import { toDay } from '@/lib/days';
 import { loadAllRuns, type FullData } from '@/lib/db';
@@ -123,7 +123,7 @@ export default function Settings() {
       <GlassCard style={styles.card}>
         <Text style={type.title}>Widgets</Text>
         <Text style={type.body}>
-          Home Screen: hold an empty spot, then Edit, Add Widget, Beast Mode. Swipe there to choose Today, Water or Run,
+          Home Screen: hold an empty spot, then Edit, Add Widget, {APP_NAME}. Swipe there to choose Today, Water or Run,
           and the size.
         </Text>
         <Text style={type.body}>
@@ -133,7 +133,7 @@ export default function Settings() {
       </GlassCard>
 
       <Text style={styles.version}>
-        Version {Constants.expoConfig?.version}, build {Constants.expoConfig?.ios?.buildNumber}
+        {APP_NAME}, version {BUILD}
       </Text>
     </Screen>
   );

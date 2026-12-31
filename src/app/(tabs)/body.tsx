@@ -4,6 +4,7 @@ import { StyleSheet, Switch, Text, View } from 'react-native';
 import { GlassCard } from '@/components/glass-card';
 import { MainButton } from '@/components/main-button';
 import { Rise } from '@/components/motion';
+import { RecoveryCard } from '@/components/recovery-card';
 import { Screen } from '@/components/screen';
 import { SleepCard } from '@/components/sleep-card';
 import { StatTile } from '@/components/stat-tile';
@@ -12,7 +13,7 @@ import { Trend } from '@/components/trend';
 import { Zoom } from '@/components/zoom';
 import { addDays, toDate, toDay } from '@/lib/days';
 import type { MeasureId } from '@/lib/details';
-import { hoursText, latestWith, type HealthDay, type HealthKind } from '@/lib/health';
+import { hoursText, latestWith, UNREADABLE, type HealthDay, type HealthKind } from '@/lib/health';
 import { getHealthShortcut, syncHealth } from '@/lib/health-shortcut';
 import { useStore, useToday } from '@/lib/store';
 import { colors, GAP, type } from '@/theme';
@@ -43,6 +44,23 @@ const TILES: Tile[] = [
   { kind: 'vo2max', page: 'vo2', label: 'VO2 max', unit: 'ml/kg/min' },
   { kind: 'weightKg', page: 'weight', label: 'Weight', unit: 'kg' },
 ];
+
+const ARRIVED: Record<string, string> = {
+  steps: 'steps',
+  distance: 'distance',
+  energy: 'burned',
+  sleep: 'sleep',
+  heart: 'heart rate',
+  hrv: 'HRV',
+  resting: 'resting heart rate',
+  oxygen: 'oxygen',
+  breathing: 'breathing',
+  temperature: 'temperature',
+  vo2: 'VO2 max',
+  weight: 'weight',
+  systolic: 'blood pressure',
+  diastolic: 'lower blood pressure',
+};
 
 export default function Body() {
   const { data, sync, setSync } = useStore();
@@ -78,6 +96,21 @@ export default function Body() {
   const rows = tiles.flatMap((_, index) => (index % 2 ? [] : [tiles.slice(index, index + 2)]));
   const empty = !sleep && tiles.length === 0;
 
+  // Says where the sleep got lost, because it passes the ring, its app, Apple Health and the shortcut.
+  const slept = sync.arrived.sleep?.[0];
+  const noSleep =
+    slept === undefined
+      ? 'The last sync brought no sleep at all. Add the newest shortcut, then press Sync now.'
+      : slept === 0
+        ? "The shortcut found no sleep in Apple Health. Check that your ring's app shares sleep with Apple Health, and that the shortcut may read it. Then press Sync now."
+        : slept === UNREADABLE
+          ? 'Sleep arrived, but in a form this app cannot read yet.'
+          : "Apple Health only has older nights. Open your ring's app so that the ring syncs, then press Sync now.";
+  const came = Object.entries(sync.arrived).map(([kind, [count]]) => {
+    const name = ARRIVED[kind] ?? kind;
+    return `${name}: ${count === UNREADABLE ? 'not readable' : count === 0 ? 'nothing' : count}`;
+  });
+
   const lastSync = sync.last === null ? null : new Date(sync.last);
   const lastText = lastSync
     ? `Last sync: ${dayName(toDay(lastSync))}, ${lastSync.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`
@@ -108,10 +141,21 @@ export default function Body() {
       {sleep && (
         <Rise order={0}>
           <Zoom href="/detail/sleep">
-            <SleepCard when={dayName(sleep.day)} entry={sleep.entry} />
+            <SleepCard when={dayName(sleep.day)} entry={sleep.entry} night={data.nights[sleep.day]} />
           </Zoom>
         </Rise>
       )}
+      {sync.last !== null && sleep?.day !== today && (
+        <GlassCard style={styles.card}>
+          <Text style={type.title}>Last night is missing</Text>
+          <Text style={type.body}>{noSleep}</Text>
+          {slept === undefined && <MainButton label="Get the shortcut" outline onPress={getHealthShortcut} />}
+        </GlassCard>
+      )}
+
+      <Zoom href="/detail/recovery">
+        <RecoveryCard data={data} day={today} />
+      </Zoom>
 
       <Rise order={1}>
         <Zoom href="/detail/stress" label="More about stress">
@@ -149,6 +193,7 @@ export default function Body() {
         </View>
         <MainButton label="Sync now" onPress={syncHealth} />
         <Text style={type.small}>{lastText}</Text>
+        {came.length > 0 && <Text style={type.small}>Values that came: {came.join(', ')}</Text>}
         {!empty && <MainButton label="Get the shortcut again" outline onPress={getHealthShortcut} />}
       </GlassCard>
 

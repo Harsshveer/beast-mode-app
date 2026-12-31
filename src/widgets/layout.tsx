@@ -127,11 +127,14 @@ export const BeastWidget = (props: WidgetProps, environment: Environment) => {
   const plain = environment.widgetRenderingMode !== undefined && environment.widgetRenderingMode !== 'fullColor';
   const picture = !plain && environment.showsContainerBackground !== false;
   const green = plain ? '#FFFFFF' : '#3DF070';
+  // Blue is only for water.
+  const blue = plain ? '#FFFFFF' : '#38B6FF';
   const white = '#FFFFFF';
   const muted = '#FFFFFFB8';
   const empty = '#D2FFE140';
   const onGreen = plain ? '#FFFFFF' : '#04140A';
   const solid = plain ? '#FFFFFF38' : '#3DF070';
+  const solidBlue = plain ? '#FFFFFF38' : '#38B6FF';
   const tickedDisc = plain ? '#FFFFFF73' : '#3DF070';
 
   const Words = ({
@@ -210,7 +213,7 @@ export const BeastWidget = (props: WidgetProps, environment: Environment) => {
       onPress={drink(ml)}
       modifiers={[buttonStyle('plain'), accessibilityLabel(`Add ${ml} millilitres of water`)]}
     >
-      <HStack modifiers={[frame({ maxWidth: 1000, minHeight: height }), background(solid, shapes.capsule())]}>
+      <HStack modifiers={[frame({ maxWidth: 1000, minHeight: height }), background(solidBlue, shapes.capsule())]}>
         <Words size={14} weight="bold" color={onGreen}>{`+${ml} ml`}</Words>
       </HStack>
     </Button>
@@ -312,14 +315,14 @@ export const BeastWidget = (props: WidgetProps, environment: Environment) => {
     const layers = 40;
     const fill = Array.from({ length: layers }, (_, i) => {
       const height = 1 - i / (layers - 1);
-      if (waterPart === 0 || height > waterPart) return '#04140A';
-      return waterPart - height < 1 / layers ? '#2BB457' : '#0B6B2E';
+      if (waterPart === 0 || height > waterPart) return '#03101C';
+      return waterPart - height < 1 / layers ? '#38B6FF' : '#0B4F94';
     });
     const left = props.waterGoal - water;
     const amount = (
       <VStack alignment="leading" spacing={1}>
         <HStack spacing={5}>
-          <Image systemName="drop.fill" size={14} color={green} />
+          <Image systemName="drop.fill" size={14} color={blue} />
           <Words size={14} weight="medium">
             Water
           </Words>
@@ -330,7 +333,7 @@ export const BeastWidget = (props: WidgetProps, environment: Environment) => {
         <Words size={13} color="#FFFFFFE0">
           {left > 0 ? `${litres(left)} L left` : 'Goal reached'}
         </Words>
-        {picture ? null : <ProgressView value={waterPart} modifiers={[tint(green)]} />}
+        {picture ? null : <ProgressView value={waterPart} modifiers={[tint(blue)]} />}
         {small ? <Spacer /> : null}
         {small ? <DrinkButton ml={250} height={32} /> : null}
       </VStack>
@@ -458,7 +461,7 @@ export const BeastWidget = (props: WidgetProps, environment: Environment) => {
                   key={id}
                   systemName={icon as SFSymbol}
                   size={13}
-                  color={done.includes(id) ? green : muted}
+                  color={done.includes(id) ? (id === 'water' ? blue : green) : muted}
                   modifiers={[opacity(done.includes(id) ? 1 : 0.55), frame({ width: 20, height: 20 })]}
                 />,
               ])}
@@ -490,7 +493,7 @@ export const BeastWidget = (props: WidgetProps, environment: Environment) => {
           <VStack alignment="leading" spacing={8}>
             <VStack alignment="leading" spacing={0}>
               <HStack spacing={5}>
-                <Image systemName="drop.fill" size={13} color={green} />
+                <Image systemName="drop.fill" size={13} color={blue} />
                 <Words size={14} weight="medium">
                   Water
                 </Words>
@@ -516,7 +519,7 @@ export const BeastWidget = (props: WidgetProps, environment: Environment) => {
                 color={ticked ? onGreen : plain ? muted : white}
                 modifiers={[
                   frame({ width: 36, height: 36 }),
-                  background(ticked ? tickedDisc : '#D2FFE126', shapes.circle()),
+                  background(ticked ? (id === 'water' && !plain ? blue : tickedDisc) : '#D2FFE126', shapes.circle()),
                 ]}
               />
             );

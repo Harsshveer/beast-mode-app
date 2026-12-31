@@ -1,11 +1,14 @@
-"""Builds the unsigned "Beast Mode Health" shortcut: python health-shortcut/make.py OUTPUT
+"""Builds the unsigned "Ascend Health" shortcut: python health-shortcut/make.py OUTPUT
 
 The shortcut runs on the iPhone. It reads Apple Health and opens beastmode://health?d=... with the numbers.
-One line per value: kind, start, end, value, unit, with tabs between them. src/lib/health.ts reads them.
-It holds no personal data, and the numbers go straight to the app, never over the internet.
+src/lib/health.ts reads them. It holds no personal data, and the numbers go straight to the app, never over the internet.
 
-Finding nothing can stop a shortcut, and Shortcuts cannot catch that. So each group goes in its own link,
-and the groups most likely to have data go first.
+Opening the app sends the Shortcuts app to the background, where iOS soon stops it. So everything that matters
+goes in one link at the very end. Only the kinds that not every ring has come after it, in a second link.
+
+Daily totals: one line per day with kind, start, end, value, unit, with tabs between them.
+Everything else: whole columns, "@sleep", all starts, "@@", all values, "@@", all ends. A variable with many items
+inside a text gives one line per item, so no slow loop is needed. With nothing found only the name is left.
 """
 
 import plistlib
@@ -17,21 +20,20 @@ DAYS = 7
 # Grouped by day, Health gives its own total, so an iPhone, a ring and a watch are never counted twice.
 # Only for things that add up: Shortcuts would also add up heart rates. Empty days are filled with 0, which the app skips.
 DAILY = [("Steps", "steps"), ("Walking + Running Distance", "distance"), ("Active Calories", "energy")]
-SLEEP = ("Sleep", "sleep")
-# All values of today in one line. The app makes the average.
-TODAY = [("Heart Rate", "heart"), ("Heart Rate Variability", "hrv")]
-# Few values, so each one of the last 7 days gets its own line.
-SINGLE = [("Resting Heart Rate", "resting")]
-# Not every ring has these.
-RARE_TODAY = [("Oxygen Saturation", "oxygen"), ("Respiratory Rate", "breathing"), ("Body Temperature", "temperature")]
-RARE_SINGLE = [
-    ("VO2 Max", "vo2"),
-    ("Weight", "weight"),
-    ("Systolic Blood Pressure", "systolic"),
-    ("Diastolic Blood Pressure", "diastolic"),
+# Label, kind, days back, most values.
+MAIN = [
+    ("Heart Rate", "heart", 2, 600),
+    ("Heart Rate Variability", "hrv", DAYS, 300),
+    ("Resting Heart Rate", "resting", DAYS, 14),
 ]
-MOST_TODAY = 300
-MOST_SINGLE = 14
+RARE = [
+    ("Oxygen Saturation", "oxygen", 2, 200),
+    ("Respiratory Rate", "breathing", 2, 200),
+    ("Body Temperature", "temperature", 2, 100),
+    ("VO2 Max", "vo2", DAYS, 14),
+    ("Systolic Blood Pressure", "systolic", DAYS, 14),
+    ("Diastolic Blood Pressure", "diastolic", DAYS, 14),
+]
 
 actions = []
 
@@ -59,7 +61,7 @@ def text(*parts):
     return {"Value": {"string": string, "attachmentsByRange": places}, "WFSerializationType": "WFTextTokenString"}
 
 
-def find(label, by_day=False, today=False, most=None):
+def find(label, days=DAYS, by_day=False, most=None):
     grouping = {"WFHKSampleFilteringGroupBy": "Day", "WFHKSampleFilteringFillMissing": True} if by_day else {}
     limit = {"WFContentItemLimitNumber": most} if most else {}
     rows = [
@@ -72,10 +74,10 @@ def find(label, by_day=False, today=False, most=None):
         },
         {
             "Bounded": True,
-            "Operator": 1002 if today else 1001,
+            "Operator": 1001,
             "Property": "Start Date",
             "Removable": False,
-            "Values": {"Number": DAYS, "Unit": 16},
+            "Values": {"Number": days, "Unit": 16},
         },
     ]
     return add(
@@ -115,13 +117,20 @@ def lines(label, kind, **how):
     return add("text.combine", WFTextSeparator="New Lines", text=value(results))
 
 
-def today_line(label, kind):
-    found = find(label, today=True, most=MOST_TODAY)
-    values = add("properties.health.quantity", WFContentItemPropertyName="Value", WFInput=value(found))
-    joined = add("text.combine", WFTextSeparator="Spaces", text=value(values))
-    now = {"Type": "CurrentDate"}
-    day = add("format.date", WFDate=text(now), WFDateFormatStyle="ISO 8601", WFISO8601IncludeTime=True)
-    return add("gettext", WFTextActionText=text(kind, "\t", day, "\t\t", joined))
+ISO = {"Type": "WFDateFormatVariableAggrandizement", "WFDateFormatStyle": "ISO 8601", "WFISO8601IncludeTime": True}
+
+
+def columns(label, kind, days=DAYS, most=None, ends=False):
+    found = find(label, days=days, most=most)
+
+    def column(name, *more):
+        detail = {"Type": "WFPropertyVariableAggrandizement", "PropertyName": name, "PropertyUserInfo": 0}
+        return {**found, "Aggrandizements": [detail, *more]}
+
+    parts = [f"@{kind}\n", column("Start Date", ISO), "\n@@\n", column("Value")]
+    if ends:
+        parts += ["\n@@\n", column("End Date", ISO)]
+    return add("gettext", WFTextActionText=text(*parts))
 
 
 def send(*results):
@@ -135,13 +144,10 @@ def send(*results):
 
 
 def build():
-    send(*[lines(label, kind, by_day=True) for label, kind in DAILY])
-    send(lines(*SLEEP))
-    for single, today in ((SINGLE, TODAY), (RARE_SINGLE, RARE_TODAY)):
-        for label, kind in today:
-            send(today_line(label, kind))
-        for label, kind in single:
-            send(lines(label, kind, most=MOST_SINGLE))
+    totals = [lines(label, kind, by_day=True) for label, kind in DAILY]
+    sleep = columns("Sleep", "sleep", ends=True)
+    send(*totals, sleep, *[columns(*row) for row in MAIN])
+    send(*[columns(*row) for row in RARE], lines("Weight", "weight", most=14))
     return {
         "WFWorkflowActions": actions,
         "WFWorkflowClientVersion": "3100.0.4.2",

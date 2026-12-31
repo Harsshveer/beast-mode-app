@@ -74,11 +74,14 @@ test('a backup comes back the same', () => {
     place: { name: 'Station', km: 3 },
     runs: [RUN],
     plan: { weeks: { '2026-12-28': 1 }, done: { '2026-12-29': ['strides'] } },
+    nights: {
+      '2026-12-29': { parts: [[1, 2, 'deep'] as [number, number, 'deep']], beats: [[1, 50] as [number, number]] },
+    },
   };
   const backup = readBackup(makeBackup(data, new Date('2026-12-29T10:00:00Z')));
   const { app, version, createdAt, ...rest } = backup;
   assert.deepEqual(rest, data);
-  assert.deepEqual([app, version, createdAt], ['beast-mode', 7, '2026-12-29T10:00:00.000Z']);
+  assert.deepEqual([app, version, createdAt], ['beast-mode', 8, '2026-12-29T10:00:00.000Z']);
   assert.equal(readBackup(makeBackup({ ...data, place: null }, new Date())).place, null);
   assert.equal(backup.createdAt, '2026-12-29T10:00:00.000Z');
 });
@@ -87,10 +90,10 @@ test('bad backup files are refused', () => {
   const file = (change: object) =>
     JSON.stringify({ app: 'beast-mode', version: 1, createdAt: '2026-12-29T10:00:00Z', checks: {}, ...change });
   assert.doesNotThrow(() => readBackup(file({})));
-  assert.throws(() => readBackup('hello'), /not a Beast Mode backup/);
-  assert.throws(() => readBackup('null'), /not a Beast Mode backup/);
-  assert.throws(() => readBackup(file({ app: 'other' })), /not a Beast Mode backup/);
-  assert.throws(() => readBackup(file({ version: 8 })), /newer version/);
+  assert.throws(() => readBackup('hello'), /not a backup of this app/);
+  assert.throws(() => readBackup('null'), /not a backup of this app/);
+  assert.throws(() => readBackup(file({ app: 'other' })), /not a backup of this app/);
+  assert.throws(() => readBackup(file({ version: 9 })), /newer version/);
   const damaged = [[], null, { '2026-02-30': [] }, { '2026-12-29': ['eggs'] }, { '2026-12-29': 'water' }];
   for (const checks of damaged) assert.throws(() => readBackup(file({ checks })), /damaged/);
   assert.throws(() => readBackup(file({ createdAt: 'yesterday' })), /damaged/);
@@ -186,7 +189,7 @@ test('a night belongs to its morning, and overlapping parts count once', () => {
     ),
   );
   assert.deepEqual(health, [
-    { day: '2026-12-29', kind: 'sleepHours', value: 7.5 },
+    { day: '2026-12-29', kind: 'sleepHours', value: 6.5 },
     { day: '2026-12-29', kind: 'lightHours', value: 3 },
   ]);
 });
@@ -220,7 +223,7 @@ test('the newest value of the last week is shown, never an older one', () => {
 test('other links are not Health links', () => {
   assert.ok(isHealthUrl(link()));
   assert.equal(isHealthUrl('beastmode://settings'), false);
-  assert.deepEqual(readHealthUrl(link()), { steps: [], health: [] });
+  assert.deepEqual(readHealthUrl(link()), { steps: [], health: [], nights: {}, arrived: {} });
 });
 
 const NO_EXTRAS = { water: {}, waterGoal: 2000, feels: {}, place: null };

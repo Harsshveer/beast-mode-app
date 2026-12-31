@@ -11,6 +11,7 @@ import {
   loadData,
   loadSync,
   replaceData,
+  saveArrived,
   saveCheck,
   saveExercise,
   saveFeel,
@@ -25,6 +26,7 @@ import {
   saveWidgetTaps,
   undoDrink,
   type Data,
+  type SyncChange,
   type SyncState,
 } from './db';
 import { openDb } from './open-db';
@@ -59,7 +61,7 @@ type Actions = {
   // True when there was something new.
   addWidgetTaps: (taps: unknown[]) => boolean;
   restore: (backup: Backup) => void;
-  setSync: (change: Partial<Record<keyof SyncState, number>>) => void;
+  setSync: (change: SyncChange) => void;
 };
 
 const StoreContext = createContext<(Actions & { data: Data; sync: SyncState }) | null>(null);
@@ -83,7 +85,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       },
       addHealth: (health) => {
         saveHealth(db, health);
-        saveSync(db, { last: Date.now() });
+        const now = Date.now();
+        saveArrived(db, health.arrived ?? {}, now);
+        saveSync(db, { last: now });
         setSync(loadSync(db));
         reload();
       },

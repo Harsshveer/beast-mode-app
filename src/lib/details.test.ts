@@ -22,6 +22,7 @@ const data: Data = {
     place: null,
     runs: [],
     plan: { weeks: {}, done: {} },
+    nights: {},
   },
 };
 

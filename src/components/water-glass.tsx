@@ -82,16 +82,16 @@ export function WaterGlass({ part, size }: { part: number; size: number }) {
     <Svg width={size} height={(size * HEIGHT) / WIDTH} viewBox={`0 0 ${WIDTH} ${HEIGHT}`}>
       <Defs>
         <LinearGradient id="water" x1="0" y1="0" x2="0" y2="1">
-          <Stop offset="0" stopColor={colors.green} stopOpacity={0.95} />
-          <Stop offset="0.45" stopColor={colors.green} stopOpacity={0.62} />
-          <Stop offset="1" stopColor={colors.greenDark} stopOpacity={0.9} />
+          <Stop offset="0" stopColor={colors.water} stopOpacity={0.95} />
+          <Stop offset="0.45" stopColor={colors.water} stopOpacity={0.62} />
+          <Stop offset="1" stopColor={colors.waterDark} stopOpacity={0.9} />
         </LinearGradient>
       </Defs>
-      <Path d={`${sides}Z`} fill="rgba(210,255,225,0.06)" />
-      <AnimatedRect animatedProps={pour} x={middle - 3} y={0} width={6} rx={3} fill={colors.green} />
+      <Path d={`${sides}Z`} fill="rgba(210,238,255,0.07)" />
+      <AnimatedRect animatedProps={pour} x={middle - 3} y={0} width={6} rx={3} fill={colors.water} />
       <AnimatedPath animatedProps={water} fill="url(#water)" />
-      <Path d={sides} fill="none" stroke="rgba(228,255,238,0.55)" strokeWidth={2} strokeLinecap="round" />
-      <Ellipse cx={middle} cy={RIM} rx={HALF_RIM} ry={6} fill="none" stroke="rgba(228,255,238,0.55)" strokeWidth={2} />
+      <Path d={sides} fill="none" stroke="rgba(225,243,255,0.6)" strokeWidth={2} strokeLinecap="round" />
+      <Ellipse cx={middle} cy={RIM} rx={HALF_RIM} ry={6} fill="none" stroke="rgba(225,243,255,0.6)" strokeWidth={2} />
       <Path
         d={`M${middle - HALF_RIM + 11} ${RIM + 16}L${middle - HALF_FLOOR + 9} ${FLOOR - 14}`}
         stroke="rgba(255,255,255,0.28)"

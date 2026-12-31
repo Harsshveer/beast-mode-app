@@ -15,27 +15,29 @@ export type Stress =
   // `place` is the spot on the meter, from 0 to 1, with a quarter for each level.
   { level: Level; place: number; day: string } | { level: null; known: number };
 
-const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
-const spread = (values: number[]) => Math.sqrt(mean(values.map((value) => (value - mean(values)) ** 2)));
+export const meanOf = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
+export const spreadOf = (values: number[]) => Math.sqrt(meanOf(values.map((value) => (value - meanOf(values)) ** 2)));
+
+// What was measured on the days before this one.
+export const usualDays = (health: Health, day: string, kind: HealthKind): number[] =>
+  Array.from({ length: DAYS_BACK }, (_, back) => health[addDays(day, -back - 1)]?.[kind]).filter(
+    (value) => value !== undefined,
+  );
 
 // An estimate, not the ring's own score, which never reaches Apple Health. Stress tends to lower the heart rate
 // variability and raise the resting heart rate, so today is compared with this person's own usual days.
 export function stressOf(health: Health, today: string): Stress {
-  const past = (day: string, kind: HealthKind) =>
-    Array.from({ length: DAYS_BACK }, (_, back) => health[addDays(day, -back - 1)]?.[kind]).filter(
-      (value) => value !== undefined,
-    );
   const day = [today, addDays(today, -1)].find((d) => health[d]?.hrvMs !== undefined);
-  const usual = past(day ?? addDays(today, 1), 'hrvMs').map(Math.log);
+  const usual = usualDays(health, day ?? addDays(today, 1), 'hrvMs').map(Math.log);
   if (!day || usual.length < DAYS_NEEDED) return { level: null, known: Math.min(usual.length, DAYS_NEEDED) };
 
   // The smallest spread keeps a few very equal days from turning a tiny change into a big one.
-  const signs = [(mean(usual) - Math.log(health[day].hrvMs!)) / Math.max(spread(usual), 0.12)];
+  const signs = [(meanOf(usual) - Math.log(health[day].hrvMs!)) / Math.max(spreadOf(usual), 0.12)];
   const resting = health[day].restingHeartRate;
-  const usualResting = past(day, 'restingHeartRate');
+  const usualResting = usualDays(health, day, 'restingHeartRate');
   if (resting !== undefined && usualResting.length >= DAYS_NEEDED) {
-    signs.push((resting - mean(usualResting)) / Math.max(spread(usualResting), 2.5));
+    signs.push((resting - meanOf(usualResting)) / Math.max(spreadOf(usualResting), 2.5));
   }
-  const place = Math.min(Math.max((mean(signs) + 1.5) / 4, 0.02), 0.98);
+  const place = Math.min(Math.max((meanOf(signs) + 1.5) / 4, 0.02), 0.98);
   return { level: LEVELS[Math.floor(place * LEVELS.length)], place, day };
 }

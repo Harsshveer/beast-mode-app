@@ -2,10 +2,11 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { isItemId, type Checks, type ItemId } from './checklist.ts';
 import { isDay } from './days.ts';
-import { SLEEP_GOAL_HOURS, TOTALS, type Health, type HealthImport, type HealthKind } from './health.ts';
+import { SLEEP_GOAL_HOURS, STAGE_KINDS, TOTALS, type Health, type HealthImport, type HealthKind } from './health.ts';
 import { isPlace, type Place } from './journey.ts';
 import { isExercise, isMonday, isPlanWeek, itemsOfPlan, workoutDone, type Plan } from './plan.ts';
 import { summaryOf, type Point, type Run, type RunSummary, type Sport } from './run.ts';
+import { isNight, timeIn, type Night, type Nights } from './sleep.ts';
 import { isStepGoal, STEP_GOAL, type StepDay, type StepReading, type Steps } from './steps.ts';
 import { isFeel, type Feel, type Feels } from './stress.ts';
 import { isDrink, isWaterGoal, WATER_GOAL, waterOf, type Water } from './water.ts';
@@ -18,6 +19,7 @@ export type Data = {
   steps: Steps;
   stepGoal: number;
   health: Health;
+  nights: Nights;
   water: Water;
   waterGoal: number;
   feels: Feels;
@@ -41,6 +43,7 @@ const MIGRATIONS = [
    CREATE TABLE run_points (run INTEGER NOT NULL, part INTEGER NOT NULL, t INTEGER NOT NULL, lat REAL NOT NULL, lon REAL NOT NULL, alt REAL, PRIMARY KEY (run, part, t)) WITHOUT ROWID;`,
   `CREATE TABLE plan_weeks (monday TEXT PRIMARY KEY NOT NULL, week INTEGER NOT NULL) WITHOUT ROWID;
    CREATE TABLE plan_done (day TEXT NOT NULL, exercise TEXT NOT NULL, PRIMARY KEY (day, exercise)) WITHOUT ROWID;`,
+  'CREATE TABLE nights (day TEXT PRIMARY KEY NOT NULL, night TEXT NOT NULL) WITHOUT ROWID',
 ];
 
 export function migrate(db: Db) {
@@ -89,6 +92,7 @@ export function loadData(db: Db): Data {
     steps,
     stepGoal: loadStepGoal(db),
     health,
+    nights: loadNights(db),
     water: loadWater(db),
     waterGoal: loadWaterGoal(db),
     feels,
@@ -156,10 +160,12 @@ function putSteps(db: Db, readings: StepReading[]) {
 
 // Apple Health already joins the iPhone and a watch, so its steps are compared with ours and never added.
 // Totals only grow, because the oldest day can arrive cut short. Measured values take the newest one.
-export function saveHealth(db: Db, { steps, health }: HealthImport) {
+export function saveHealth(db: Db, { steps, health, nights = {} }: HealthImport) {
   db.withTransactionSync(() => {
     putSteps(db, steps);
+    const older = new Set(Object.keys(nights).filter((day) => !putNight(db, day, nights[day])));
     for (const { day, kind, value } of health) {
+      if (older.has(day) && SLEEP_KINDS.includes(kind)) continue;
       db.runSync(
         `INSERT INTO health (day, kind, value) VALUES (?, ?, ?) ON CONFLICT (day, kind) DO UPDATE
          SET value = CASE WHEN ? THEN max(value, excluded.value) ELSE excluded.value END`,
@@ -172,6 +178,32 @@ export function saveHealth(db: Db, { steps, health }: HealthImport) {
       if (kind === 'waterMl' && drankEnough(db, day)) saveCheck(db, day, 'water', true);
     }
   });
+}
+
+const SLEEP_KINDS: HealthKind[] = ['sleepHours', ...Object.values(STAGE_KINDS)];
+
+function loadNights(db: Db): Nights {
+  const nights: Nights = {};
+  for (const { day, night } of db.getAllSync<{ day: string; night: string }>('SELECT day, night FROM nights')) {
+    const saved: unknown = JSON.parse(night);
+    if (isNight(saved)) nights[day] = saved;
+  }
+  return nights;
+}
+
+// The oldest night can arrive cut short, so a shorter one never replaces what is saved. A night that is
+// replaced also gets new totals, so that the hours of each kind of sleep always fit together.
+function putNight(db: Db, day: string, night: Night): boolean {
+  const saved = loadNights(db)[day];
+  if (saved && timeIn(saved.parts) > timeIn(night.parts)) return false;
+  const beats = [...new Map([...(saved?.beats ?? []), ...night.beats])].sort((a, b) => a[0] - b[0]);
+  db.runSync(
+    'INSERT INTO nights (day, night) VALUES (?, ?) ON CONFLICT (day) DO UPDATE SET night = excluded.night',
+    day,
+    JSON.stringify({ parts: night.parts, beats }),
+  );
+  for (const kind of SLEEP_KINDS) db.runSync('DELETE FROM health WHERE day = ? AND kind = ?', day, kind);
+  return true;
 }
 
 // A new goal starts today, so finished days and the streak stay as they were.
@@ -302,7 +334,10 @@ export type SyncState = {
   auto: boolean;
   last: number | null;
   tried: number | null;
+  // For each kind the shortcut asked for: how many values came the last time, and when.
+  arrived: Record<string, [count: number, at: number]>;
 };
+export type SyncChange = Partial<Record<'auto' | 'last' | 'tried', number>>;
 
 // Auto sync starts by itself after the first sync that worked, unless it was switched off.
 export function loadSync(db: Db): SyncState {
@@ -318,10 +353,22 @@ export function loadSync(db: Db): SyncState {
     auto: (saved('auto') ?? (last === null ? 0 : 1)) === 1,
     last,
     tried: saved('tried'),
+    arrived: loadArrived(db),
   };
 }
 
-export function saveSync(db: Db, change: Partial<Record<keyof SyncState, number>>) {
+function loadArrived(db: Db): SyncState['arrived'] {
+  const saved = getSetting(db, 'arrived');
+  return typeof saved === 'string' ? JSON.parse(saved) : {};
+}
+
+export function saveArrived(db: Db, arrived: Record<string, number>, now: number) {
+  const all = loadArrived(db);
+  for (const [kind, count] of Object.entries(arrived)) all[kind] = [count, now];
+  putSetting(db, 'arrived', JSON.stringify(all));
+}
+
+export function saveSync(db: Db, change: SyncChange) {
   db.withTransactionSync(() => {
     for (const [key, value] of Object.entries(change)) putSetting(db, `sync.${key}`, value);
   });
@@ -481,7 +528,7 @@ export type FullData = Omit<Data, 'runs'> & { runs: Run[] };
 
 // All or nothing: if one row fails, the old data stays. Parts missing from an older backup are left alone.
 export function replaceData(db: Db, backup: { checks: Checks } & Partial<FullData>) {
-  const { checks, steps, stepGoal, health, water, waterGoal, feels, place, runs, plan } = backup;
+  const { checks, steps, stepGoal, health, nights, water, waterGoal, feels, place, runs, plan } = backup;
   db.withTransactionSync(() => {
     db.runSync('DELETE FROM checks');
     for (const [day, items] of Object.entries(checks)) {
@@ -505,6 +552,12 @@ export function replaceData(db: Db, backup: { checks: Checks } & Partial<FullDat
         for (const [kind, value] of Object.entries(entry)) {
           db.runSync('INSERT INTO health (day, kind, value) VALUES (?, ?, ?)', day, kind, value);
         }
+      }
+    }
+    if (nights) {
+      db.runSync('DELETE FROM nights');
+      for (const [day, night] of Object.entries(nights)) {
+        db.runSync('INSERT INTO nights (day, night) VALUES (?, ?)', day, JSON.stringify(night));
       }
     }
     if (water) {

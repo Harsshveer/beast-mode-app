@@ -348,7 +348,7 @@ export function toGpx({ sport, parts }: Run): string {
           .join('\n')}\n</trkseg>`,
     );
   return `<?xml version="1.0" encoding="UTF-8"?>
-<gpx version="1.1" creator="Beast Mode" xmlns="http://www.topografix.com/GPX/1/1">
+<gpx version="1.1" creator="Ascend" xmlns="http://www.topografix.com/GPX/1/1">
 <metadata><time>${iso(parts[0].started)}</time></metadata>
 <trk><name>${name}</name><type>${sport === 'run' ? 'running' : 'walking'}</type>
 ${segments.join('\n')}

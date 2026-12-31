@@ -23,6 +23,7 @@ import {
   pauseRun,
   replaceData,
   resumeRun,
+  saveArrived,
   saveCheck,
   saveExercise,
   saveFeel,
@@ -129,7 +130,7 @@ test('everything from build 7 stays after the water update', () => {
 test('everything from build 8 stays after the run update', () => {
   const { db } = open();
   migrate(db);
-  for (const table of ['runs', 'run_parts', 'run_points', 'plan_weeks', 'plan_done'])
+  for (const table of ['runs', 'run_parts', 'run_points', 'plan_weeks', 'plan_done', 'nights'])
     db.execSync(`DROP TABLE ${table}`);
   db.execSync('PRAGMA user_version = 4');
   addDrink(db, TODAY, 500);
@@ -157,6 +158,7 @@ test('ticks saved by the first version stay after the steps update', () => {
     checks: { '2026-12-29': ['water'] },
     ...{ steps: {}, stepGoal: 8000, health: {}, water: {}, waterGoal: 2000, feels: {}, place: null, runs: [] },
     plan: NO_PLAN,
+    nights: {},
   });
 });
 
@@ -210,7 +212,7 @@ test('restore brings steps back; an old backup without steps leaves them alone',
     place: { name: 'Station', km: 4.5 },
   };
   replaceData(db, full);
-  assert.deepEqual(JSON.parse(JSON.stringify(loadData(db))), { ...full, runs: [], plan: NO_PLAN });
+  assert.deepEqual(JSON.parse(JSON.stringify(loadData(db))), { ...full, runs: [], plan: NO_PLAN, nights: {} });
 });
 
 test('Health data is never added to the step counter', () => {
@@ -267,12 +269,12 @@ test('a measured value is replaced by the newest one, a total never goes down', 
 test('auto sync starts after the first sync, and stays off when switched off', () => {
   const { db } = open();
   migrate(db);
-  assert.deepEqual(loadSync(db), { auto: false, last: null, tried: null });
+  assert.deepEqual(loadSync(db), { auto: false, last: null, tried: null, arrived: {} });
   saveSync(db, { last: 1000 });
   assert.equal(loadSync(db).auto, true);
   saveSync(db, { auto: 0 });
   saveSync(db, { last: 2000, tried: 1500 });
-  assert.deepEqual(loadSync(db), { auto: false, last: 2000, tried: 1500 });
+  assert.deepEqual(loadSync(db), { auto: false, last: 2000, tried: 1500, arrived: {} });
 });
 
 test('drinks tick water at the goal, and undo takes back only the last one', () => {
@@ -449,7 +451,7 @@ test('everything from build 11 stays after the plan update', () => {
   migrate(before.db);
   saveCheck(before.db, TODAY, 'water', true);
   saveSteps(before.db, walk(5000));
-  before.db.execSync('DROP TABLE plan_weeks; DROP TABLE plan_done; PRAGMA user_version = 5');
+  before.db.execSync('DROP TABLE plan_weeks; DROP TABLE plan_done; DROP TABLE nights; PRAGMA user_version = 5');
   before.close();
   const after = open(path);
   migrate(after.db);
@@ -457,6 +459,23 @@ test('everything from build 11 stays after the plan update', () => {
   assert.deepEqual([data.checks, data.steps[TODAY].steps], [{ [TODAY]: ['water'] }, 5000]);
   assert.deepEqual(data.plan, NO_PLAN);
   after.close();
+});
+
+test('everything from build 12 stays after the sleep update', () => {
+  const { db } = open();
+  migrate(db);
+  db.execSync('DROP TABLE nights; PRAGMA user_version = 6');
+  saveCheck(db, TODAY, 'water', true);
+  db.runSync("INSERT INTO health (day, kind, value) VALUES (?, 'sleepHours', 6)", TODAY);
+  savePlanWeek(db, '2027-01-04', 1);
+  migrate(db);
+  const data = loadData(db);
+  assert.deepEqual(plain([data.checks, data.health, data.plan.weeks, data.nights]), [
+    { [TODAY]: ['water'] },
+    { [TODAY]: { sleepHours: 6 } },
+    { '2027-01-04': 1 },
+    {},
+  ]);
 });
 
 test('the last exercise ticks the workout, taking one back unticks it', () => {
@@ -505,4 +524,40 @@ test('a repeated week changes only what comes after it, and the plan comes back 
   assert.deepEqual(loadData(other.db).plan.weeks, { '2027-02-01': 3 }, 'an older backup leaves the plan alone');
   replaceData(other.db, { checks, plan });
   assert.deepEqual(loadData(other.db).plan, plan);
+});
+
+test('a longer night replaces a shorter one, never the other way round', () => {
+  const { db } = open();
+  migrate(db);
+  const day = '2026-12-31';
+  const save = (hours: number, deep: number, beats: [number, number][] = []) =>
+    saveHealth(db, {
+      steps: [],
+      health: [
+        { day, kind: 'sleepHours', value: hours },
+        { day, kind: 'deepHours', value: deep },
+      ],
+      nights: { [day]: { parts: [[0, hours * 3600000, 'deep']], beats } },
+    });
+  save(4, 3, [[5, 50]]);
+  save(4.5, 1, [[9, 48]]);
+  save(2, 2);
+  const { health, nights } = loadData(db);
+  // Deep sleep went down with the better night, so the parts still add up.
+  assert.deepEqual({ ...health[day] }, { sleepHours: 4.5, deepHours: 1 });
+  assert.deepEqual(nights[day].beats, [
+    [5, 50],
+    [9, 48],
+  ]);
+  replaceData(db, { checks: {}, nights: {} });
+  assert.deepEqual(loadData(db).nights, {});
+});
+
+test('what arrived is remembered for each kind', () => {
+  const { db } = open();
+  migrate(db);
+  assert.deepEqual(loadSync(db).arrived, {});
+  saveArrived(db, { sleep: 0, heart: 40 }, 1000);
+  saveArrived(db, { sleep: 12 }, 2000);
+  assert.deepEqual(loadSync(db).arrived, { sleep: [12, 2000], heart: [40, 1000] });
 });

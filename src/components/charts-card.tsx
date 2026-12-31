@@ -91,7 +91,14 @@ export function ChartsCard({ data, today }: { data: Data; today: string }) {
               <Text style={type.number}>{value ? metric.show(value) : '–'}</Text>
               <Text style={type.small}>{dayName}</Text>
             </View>
-            <BarChart key={shown} bars={bars} goal={goal} selected={day} onSelect={setPicked} />
+            <BarChart
+              key={shown}
+              bars={bars}
+              goal={goal}
+              blue={shown === 'water'}
+              selected={day}
+              onSelect={setPicked}
+            />
             <View style={styles.facts}>
               <Text style={type.small}>
                 Average {metric.show(known.reduce((sum, one) => sum + one, 0) / known.length)}

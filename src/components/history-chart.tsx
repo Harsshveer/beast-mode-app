@@ -14,18 +14,20 @@ type Props = {
   spots: Spot[];
   total: boolean;
   goal?: number;
+  blue?: boolean;
   show: (value: number) => string;
   selected: string;
   onSelect: (key: string) => void;
 };
 
 // Slide a finger over the chart to read each day. Totals are bars from zero, measured values are a line.
-export function HistoryChart({ spots, total, goal, show, selected, onSelect }: Props) {
+export function HistoryChart({ spots, total, goal, blue, show, selected, onSelect }: Props) {
   const [width, setWidth] = useState(0);
   const grown = useRunning(1);
   const current = useRef(selected);
   current.current = selected;
 
+  const [bright, dark] = blue ? [colors.water, colors.waterDark] : [colors.green, colors.greenDark];
   const known = spots.flatMap(({ value }) => (value === null ? [] : [value]));
   const high = Math.max(...known, goal ?? 0);
   const low = total ? 0 : Math.min(...known);
@@ -73,7 +75,7 @@ export function HistoryChart({ spots, total, goal, show, selected, onSelect }: P
                   width={bar}
                   height={Math.max(HEIGHT - dot.y, 3)}
                   rx={Math.min(bar / 2, 4)}
-                  fill={dot.key === selected ? colors.green : colors.greenDark}
+                  fill={dot.key === selected ? bright : dark}
                 />
               ))
             ) : (
