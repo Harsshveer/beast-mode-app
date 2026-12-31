@@ -14,7 +14,7 @@ import { Zoom } from '@/components/zoom';
 import { addDays, toDate, toDay } from '@/lib/days';
 import type { MeasureId } from '@/lib/details';
 import { hoursText, latestWith, UNREADABLE, type HealthDay, type HealthKind } from '@/lib/health';
-import { getHealthShortcut, syncHealth } from '@/lib/health-shortcut';
+import { getHealthShortcut, SHORTCUT_NAME, syncHealth } from '@/lib/health-shortcut';
 import { useStore, useToday } from '@/lib/store';
 import { colors, GAP, type } from '@/theme';
 
@@ -100,7 +100,7 @@ export default function Body() {
   const slept = sync.arrived.sleep?.[0];
   const noSleep =
     slept === undefined
-      ? 'The last sync brought no sleep at all. Add the newest shortcut, then press Sync now.'
+      ? `The newest shortcut has not brought anything yet. Get it here, open ${SHORTCUT_NAME} in Files, Downloads, and press Add Shortcut. Then press Sync now.`
       : slept === 0
         ? "The shortcut found no sleep in Apple Health. Check that your ring's app shares sleep with Apple Health, and that the shortcut may read it. Then press Sync now."
         : slept === UNREADABLE
@@ -132,7 +132,9 @@ export default function Body() {
         <GlassCard style={styles.card}>
           <Text style={type.title}>Connect your ring</Text>
           <Text style={type.body}>1. In your ring's app, turn on Apple Health.</Text>
-          <Text style={type.body}>2. Add the shortcut that reads Apple Health for this app.</Text>
+          <Text style={type.body}>
+            2. Get the shortcut, open {SHORTCUT_NAME} in Files, Downloads, and press Add Shortcut.
+          </Text>
           <Text style={type.body}>3. Press Sync now.</Text>
           <MainButton label="Get the shortcut" outline onPress={getHealthShortcut} />
         </GlassCard>

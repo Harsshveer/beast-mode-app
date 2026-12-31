@@ -1,4 +1,4 @@
-"""Builds the unsigned "Ascend Health" shortcut: python health-shortcut/make.py OUTPUT
+"""Builds the unsigned "Ascend Sync" shortcut: python health-shortcut/make.py OUTPUT
 
 The shortcut runs on the iPhone. It reads Apple Health and opens beastmode://health?d=... with the numbers.
 src/lib/health.ts reads them. It holds no personal data, and the numbers go straight to the app, never over the internet.
