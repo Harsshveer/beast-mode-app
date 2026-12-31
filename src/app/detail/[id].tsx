@@ -9,6 +9,7 @@ import { GlassCard } from '@/components/glass-card';
 import { HistoryChart } from '@/components/history-chart';
 import { MainButton } from '@/components/main-button';
 import { Rise } from '@/components/motion';
+import { PressureForm } from '@/components/pressure-form';
 import { Screen } from '@/components/screen';
 import { RecoveryCard } from '@/components/recovery-card';
 import { NightCard, SleepHabitsCard, SleepTimelineCard } from '@/components/night-card';
@@ -146,6 +147,11 @@ function MeasurePage({ id }: { id: MeasureId }) {
       {id === 'stress' && (
         <Rise order={1}>
           <StressCard today={today} />
+        </Rise>
+      )}
+      {id === 'pressure' && (
+        <Rise order={1}>
+          <PressureForm today={today} />
         </Rise>
       )}
       {id === 'weight' && (

@@ -379,7 +379,11 @@ test('widgets get a week without unknown values', () => {
     checks: { '2026-12-28': first(6), [today]: first(2) },
     steps: { [today]: { steps: 4200, goal: 8000, meters: null } },
     stepGoal: 8000,
-    health: {},
+    health: {
+      '2026-12-27': { systolic: 118, diastolic: 76 },
+      '2026-12-28': { systolic: 119 },
+      [today]: { sleepHours: 7.25 },
+    },
     water: { [today]: [250, 500] },
     waterGoal: 2000,
     runs: [],
@@ -389,7 +393,9 @@ test('widgets get a week without unknown values', () => {
     Object.keys(props.days),
     [6, 5, 4, 3, 2, 1, 0].map((ago) => addDays(today, -ago)),
   );
-  assert.deepEqual(props.days[today], { done: first(2), water: 750, steps: 4200 });
+  assert.deepEqual(props.days[today], { done: first(2), water: 750, steps: 4200, sleep: 7.25 });
+  assert.equal('sleep' in props.days['2026-12-28'], false);
+  assert.deepEqual(props.pressure, { day: '2026-12-27', high: 118, low: 76 });
   assert.deepEqual(props.streak, { day: '2026-12-28', days: 1 });
   // The shared storage refuses null, and a missing value must not look like 0.
   assert.equal(JSON.stringify(props).includes('null'), false);

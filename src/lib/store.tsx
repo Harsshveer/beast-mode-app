@@ -22,6 +22,7 @@ import {
   saveSteps,
   saveSync,
   saveWaterGoal,
+  savePressure,
   saveWeight,
   saveWidgetTaps,
   undoDrink,
@@ -53,6 +54,7 @@ type Actions = {
   setFeel: (day: string, feel: Feel) => void;
   setPlace: (place: Place | null) => void;
   setWeight: (day: string, kg: number) => void;
+  setPressure: (day: string, high: number, low: number) => void;
   setPlanWeek: (monday: string, week: number) => void;
   setExercise: (day: string, exercise: string, done: boolean) => void;
   finishRun: () => Promise<number>;
@@ -117,6 +119,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       },
       setWeight: (day, kg) => {
         saveWeight(db, day, kg);
+        reload();
+      },
+      setPressure: (day, high, low) => {
+        savePressure(db, day, high, low);
         reload();
       },
       setPlanWeek: (monday, week) => {

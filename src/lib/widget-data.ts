@@ -1,6 +1,7 @@
 import { currentStreak, doneItems, ITEM_IDS, ITEMS_NEEDED, type ItemId } from './checklist.ts';
 import { addDays } from './days.ts';
 import type { Data } from './db.ts';
+import { SLEEP_GOAL_HOURS } from './health.ts';
 import { lookOf } from './looks.ts';
 import { clockText, kmText, paceText, runDay, SHAPE_SIZE } from './run.ts';
 import { waterOf } from './water.ts';
@@ -8,7 +9,8 @@ import { waterOf } from './water.ts';
 // Something tapped on a widget. The app writes it to the database the next time it is open.
 export type WidgetTap = { at: number; day: string } & ({ ml: number } | { item: ItemId; done: boolean });
 
-export type WidgetDay = { done: ItemId[]; water: number; steps?: number };
+// sleep: hours of the night that ended on this day.
+export type WidgetDay = { done: ItemId[]; water: number; steps?: number; sleep?: number };
 
 // Everything all widgets show. Values that are not known are left out, because the shared storage cannot hold null.
 export type WidgetProps = {
@@ -21,6 +23,9 @@ export type WidgetProps = {
   needed: number;
   stepGoal: number;
   waterGoal: number;
+  sleepGoal: number;
+  // The newest blood pressure of the last 7 days.
+  pressure?: { day: string; high: number; low: number };
   runs: { day: string; meters: number; sprints: number }[];
   lastRun?: { km: string; time: string; pace: string; dots: number[][] };
   // Steps the widget counted itself, added by patches/expo-widgets.
@@ -43,6 +48,7 @@ export const NO_DATA: WidgetProps = {
   needed: ITEMS_NEEDED,
   stepGoal: 8000,
   waterGoal: 2000,
+  sleepGoal: SLEEP_GOAL_HOURS,
   runs: [],
   taps: [],
   shared: WIDGET_KINDS,
@@ -78,9 +84,19 @@ export function widgetProps(data: Data, today: string, now: number): WidgetProps
   for (let ago = 6; ago >= 0; ago -= 1) {
     const day = addDays(today, -ago);
     const steps = data.steps[day]?.steps;
-    days[day] = { done: doneItems(data.checks, day), water: waterOf(data, day), ...(steps !== undefined && { steps }) };
+    const sleep = data.health[day]?.sleepHours;
+    days[day] = {
+      done: doneItems(data.checks, day),
+      water: waterOf(data, day),
+      ...(steps !== undefined && { steps }),
+      ...(sleep !== undefined && { sleep }),
+    };
   }
   const last = data.runs[0];
+  // Only a day with both numbers counts.
+  const pressure = Object.keys(days)
+    .map((day) => ({ day, high: data.health[day]?.systolic, low: data.health[day]?.diastolic }))
+    .findLast(({ high, low }) => high && low) as WidgetProps['pressure'];
   return {
     ...NO_DATA,
     at: now,
@@ -92,6 +108,7 @@ export function widgetProps(data: Data, today: string, now: number): WidgetProps
     runs: data.runs
       .map((run) => ({ day: runDay(run), meters: run.meters, sprints: run.sprints }))
       .filter(({ day }) => day > addDays(today, -7) && day <= today),
+    ...(pressure && { pressure }),
     ...(last && {
       lastRun: {
         km: kmText(last.meters),

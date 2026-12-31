@@ -80,8 +80,10 @@ export const BeastWidget = (props: WidgetProps, environment: Environment) => {
   const stepPart = Math.min((steps ?? 0) / props.stepGoal, 1);
   const water = props.days[today]?.water ?? 0;
   const waterPart = Math.min(water / props.waterGoal, 1);
+  const sleep = props.days[today]?.sleep;
+  const sleepGoal = props.sleepGoal ?? 8;
+  const pressure = props.pressure && props.pressure.day > keyOf(dayBefore(7)) ? props.pressure : undefined;
   const done = doneOn(now);
-  const counts = done.length >= props.needed;
 
   // The app sends the streak up to one day. Later days are added here.
   let streak = props.streak.days;
@@ -100,6 +102,16 @@ export const BeastWidget = (props: WidgetProps, environment: Environment) => {
     steps !== undefined && readAt
       ? `at ${new Date(readAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`
       : 'Open the app';
+  const minutes = Math.round((sleep ?? 0) * 60);
+  const sleepText = sleep === undefined ? '–' : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+  const pressureText = pressure ? `${pressure.high}/${pressure.low}` : '–';
+  const pressureNote = !pressure
+    ? 'Tap to add'
+    : pressure.day === today
+      ? 'mmHg, today'
+      : pressure.day === keyOf(dayBefore(1))
+        ? 'mmHg, yesterday'
+        : `mmHg, ${new Date(`${pressure.day}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`;
   const week = props.runs.filter(({ day }) => day > keyOf(dayBefore(7)) && day <= today);
   const weekMeters = week.reduce((sum, { meters }) => sum + meters, 0);
   const weekSprints = week.reduce((sum, { sprints }) => sum + sprints, 0);
@@ -197,6 +209,69 @@ export const BeastWidget = (props: WidgetProps, environment: Environment) => {
       </ZStack>
     );
   };
+
+  // One number with its name above and a line or a note below.
+  const Fact = ({
+    icon,
+    name,
+    value,
+    size,
+    note,
+    part,
+    spoken,
+  }: {
+    icon: SFSymbol;
+    name: string;
+    value: string;
+    size: number;
+    note?: string;
+    part?: number;
+    spoken: string;
+  }) => (
+    <VStack
+      alignment="leading"
+      spacing={1}
+      modifiers={[frame({ maxWidth: 1000 }), accessibilityElement('ignore'), accessibilityLabel(spoken)]}
+    >
+      <HStack spacing={5}>
+        <Image systemName={icon} size={12} color={green} />
+        <Words size={13} weight="medium" color={muted}>
+          {name}
+        </Words>
+        <Spacer />
+      </HStack>
+      <Words size={size} weight="light">
+        {value}
+      </Words>
+      {part === undefined ? null : <ProgressView value={part} modifiers={[tint(green)]} />}
+      {note ? (
+        <Words size={12} color={muted}>
+          {note}
+        </Words>
+      ) : null}
+    </VStack>
+  );
+  const SleepFact = ({ size }: { size: number }) => (
+    <Fact
+      icon="moon.fill"
+      name="Sleep"
+      value={sleepText}
+      size={size}
+      part={sleep === undefined ? undefined : Math.min(sleep / sleepGoal, 1)}
+      note={sleep === undefined ? 'Open the app' : undefined}
+      spoken={sleep === undefined ? 'Sleep not known yet' : `Slept ${sleepText}`}
+    />
+  );
+  const PressureFact = ({ size }: { size: number }) => (
+    <Fact
+      icon="heart.fill"
+      name="Blood pressure"
+      value={pressureText}
+      size={size}
+      note={pressureNote}
+      spoken={pressure ? `Blood pressure ${pressure.high} over ${pressure.low}, ${pressureNote}` : 'Add blood pressure'}
+    />
+  );
 
   const Streak = () => (
     <HStack spacing={3} modifiers={[accessibilityElement('ignore'), accessibilityLabel(`${streak} day streak`)]}>
@@ -420,16 +495,23 @@ export const BeastWidget = (props: WidgetProps, environment: Environment) => {
   if (small) {
     return (
       <Page url="beastmode:///" scene>
-        <StepRing size={126} />
+        <VStack spacing={0}>
+          <Fact
+            icon="shoeprints.fill"
+            name="Steps"
+            value={stepText}
+            size={30}
+            part={stepPart}
+            spoken={`${stepText} of ${commas(props.stepGoal)} steps`}
+          />
+          <Spacer />
+          <SleepFact size={30} />
+        </VStack>
       </Page>
     );
   }
 
-  const date = now.toLocaleDateString('en-GB', {
-    weekday: family === 'systemMedium' ? 'short' : 'long',
-    day: 'numeric',
-    month: 'short',
-  });
+  const date = now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' });
   const Header = () => (
     <HStack>
       <Words size={14} weight="medium">
@@ -443,40 +525,16 @@ export const BeastWidget = (props: WidgetProps, environment: Environment) => {
   if (family === 'systemMedium') {
     return (
       <Page url="beastmode:///" scene>
-        <HStack spacing={16}>
+        <HStack spacing={22}>
           <StepRing size={126} />
-          <VStack alignment="leading" spacing={0}>
-            <Header />
+          <VStack spacing={0}>
+            <Link destination="beastmode:///detail/sleep">
+              <SleepFact size={26} />
+            </Link>
             <Spacer />
-            <HStack
-              spacing={0}
-              modifiers={[
-                accessibilityElement('ignore'),
-                accessibilityLabel(`${done.length} of ${props.items.length} done today`),
-              ]}
-            >
-              {props.items.flatMap(({ id, icon }, i) => [
-                i > 0 ? <Spacer key={`gap-${id}`} minLength={0} /> : null,
-                <Image
-                  key={id}
-                  systemName={icon as SFSymbol}
-                  size={13}
-                  color={done.includes(id) ? (id === 'water' ? blue : green) : muted}
-                  modifiers={[opacity(done.includes(id) ? 1 : 0.55), frame({ width: 20, height: 20 })]}
-                />,
-              ])}
-            </HStack>
-            <Words size={12} color={muted}>
-              {counts ? 'This day counts' : `${props.needed - done.length} more and it counts`}
-            </Words>
-            <Spacer />
-            <HStack spacing={10}>
-              <VStack alignment="leading" spacing={0}>
-                <Words size={20} weight="light">{`${litres(water)} L`}</Words>
-                <Words size={12} color={muted}>{`of ${litres(props.waterGoal)} L`}</Words>
-              </VStack>
-              <DrinkButton ml={250} />
-            </HStack>
+            <Link destination="beastmode:///detail/pressure">
+              <PressureFact size={26} />
+            </Link>
           </VStack>
         </HStack>
       </Page>
@@ -489,7 +547,7 @@ export const BeastWidget = (props: WidgetProps, environment: Environment) => {
         <Header />
         <Spacer />
         <HStack spacing={20}>
-          <StepRing size={138} />
+          <StepRing size={122} />
           <VStack alignment="leading" spacing={8}>
             <VStack alignment="leading" spacing={0}>
               <HStack spacing={5}>
@@ -499,7 +557,7 @@ export const BeastWidget = (props: WidgetProps, environment: Environment) => {
                 </Words>
                 <Spacer />
               </HStack>
-              <Words size={32} weight="light">{`${litres(water)} L`}</Words>
+              <Words size={30} weight="light">{`${litres(water)} L`}</Words>
               <Words size={12} color={muted}>{`of ${litres(props.waterGoal)} L`}</Words>
             </VStack>
             <HStack spacing={8}>
@@ -507,6 +565,15 @@ export const BeastWidget = (props: WidgetProps, environment: Environment) => {
               <DrinkButton ml={500} />
             </HStack>
           </VStack>
+        </HStack>
+        <Spacer />
+        <HStack spacing={20}>
+          <Link destination="beastmode:///detail/sleep">
+            <SleepFact size={22} />
+          </Link>
+          <Link destination="beastmode:///detail/pressure">
+            <PressureFact size={22} />
+          </Link>
         </HStack>
         <Spacer />
         <HStack spacing={0}>
@@ -536,9 +603,6 @@ export const BeastWidget = (props: WidgetProps, environment: Environment) => {
             ];
           })}
         </HStack>
-        <Words size={12} color={muted}>
-          {counts ? 'This day counts' : `${props.needed - done.length} more and it counts`}
-        </Words>
         <Spacer />
         <HStack spacing={12}>
           <HStack spacing={0}>

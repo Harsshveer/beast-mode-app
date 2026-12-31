@@ -384,6 +384,15 @@ export const lastWeight = (health: Health): number | null =>
 export const saveWeight = (db: Db, day: string, kg: number) =>
   saveHealth(db, { steps: [], health: [{ day, kind: 'weightKg', value: kg }] });
 
+export const savePressure = (db: Db, day: string, high: number, low: number) =>
+  saveHealth(db, {
+    steps: [],
+    health: [
+      { day, kind: 'systolic', value: high },
+      { day, kind: 'diastolic', value: low },
+    ],
+  });
+
 type RunRow = { id: number; sport: Sport; source: Run['source']; weightKg: number | null; summary: string | null };
 
 function loadRuns(db: Db): RunSummary[] {

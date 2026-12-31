@@ -30,6 +30,7 @@ import {
   saveHealth,
   savePlace,
   savePlanWeek,
+  savePressure,
   saveStepGoal,
   saveSteps,
   saveSync,
@@ -405,6 +406,14 @@ test('the newest weight is used', () => {
   saveWeight(db, '2026-12-20', 52);
   saveHealth(db, { steps: [], health: [{ day: TODAY, kind: 'heartRate', value: 70 }] });
   assert.equal(lastWeight(loadData(db).health), 52);
+});
+
+test('a second blood pressure on a day replaces the first', () => {
+  const { db } = open();
+  migrate(db);
+  savePressure(db, TODAY, 128, 82);
+  savePressure(db, TODAY, 118, 76);
+  assert.deepEqual(loadData(db).health[TODAY], { systolic: 118, diastolic: 76 });
 });
 
 test('taps on a widget are saved once, damaged ones never', () => {

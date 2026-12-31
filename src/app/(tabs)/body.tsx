@@ -100,7 +100,7 @@ export default function Body() {
   const slept = sync.arrived.sleep?.[0];
   const noSleep =
     slept === undefined
-      ? `The newest shortcut has not brought anything yet. Get it here, open ${SHORTCUT_NAME} in Files, Downloads, and press Add Shortcut. Then press Sync now.`
+      ? `The newest shortcut has not brought anything yet. Get it here, open ${SHORTCUT_NAME} in Files, Downloads, and press Add Shortcut. In Settings, Apps, Shortcuts, Advanced, turn on Allow Sharing Large Amounts of Data. Then press Sync now.`
       : slept === 0
         ? "The shortcut found no sleep in Apple Health. Check that your ring's app shares sleep with Apple Health, and that the shortcut may read it. Then press Sync now."
         : slept === UNREADABLE
@@ -135,7 +135,10 @@ export default function Body() {
           <Text style={type.body}>
             2. Get the shortcut, open {SHORTCUT_NAME} in Files, Downloads, and press Add Shortcut.
           </Text>
-          <Text style={type.body}>3. Press Sync now.</Text>
+          <Text style={type.body}>
+            3. In Settings, Apps, Shortcuts, Advanced, turn on Allow Sharing Large Amounts of Data.
+          </Text>
+          <Text style={type.body}>4. Press Sync now.</Text>
           <MainButton label="Get the shortcut" outline onPress={getHealthShortcut} />
         </GlassCard>
       )}
@@ -179,6 +182,9 @@ export default function Body() {
       ))}
 
       {!latestWith(health, 'weightKg', today) && <MainButton label="Add your weight" outline onPress={openWeight} />}
+      {!latestWith(health, 'systolic', today) && (
+        <MainButton label="Add blood pressure" outline onPress={() => router.push('/detail/pressure')} />
+      )}
 
       <GlassCard style={styles.card}>
         <View style={styles.switch}>
