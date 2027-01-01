@@ -89,7 +89,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         saveHealth(db, health);
         const now = Date.now();
         saveArrived(db, health.arrived ?? {}, now);
-        saveSync(db, { last: now });
+        saveSync(db, { last: now, ...(health.ring && { ring: now }) });
         setSync(loadSync(db));
         reload();
       },

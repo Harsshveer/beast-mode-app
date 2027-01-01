@@ -46,6 +46,8 @@ export type HealthImport = {
   nights?: Nights;
   // How many values came for each kind the shortcut asked for. UNREADABLE when they do not fit together.
   arrived?: Record<string, number>;
+  // Sent by the shortcut that opens the ring's app first.
+  ring?: boolean;
 };
 export const UNREADABLE = -1;
 export const STAGE_KINDS = { deep: 'deepHours', light: 'lightHours', rem: 'remHours' } as const;
@@ -106,7 +108,7 @@ const DAILY: Record<string, { kind: HealthKind; digits: number }> = {
 const CUT_SHORT = new Set(['heart', 'hrv', 'oxygen', 'breathing', 'temperature']);
 
 const HOUR = 3600000;
-const HEALTH_URL = /^beastmode:\/\/\/?health\?d=(.*)$/s;
+const HEALTH_URL = /^beastmode:\/\/\/?health\?(from=ring&)?d=(.*)$/s;
 
 export const isHealthUrl = (url: string) => HEALTH_URL.test(url);
 
@@ -149,7 +151,7 @@ export function readHealthUrl(url: string): HealthImport {
   const beats: Beat[] = [];
   const measured = new Map<string, Partial<Record<HealthKind, number[]>>>();
 
-  const { lines, lists, arrived } = linesOf(decodeURIComponent(url.match(HEALTH_URL)?.[1] ?? ''));
+  const { lines, lists, arrived } = linesOf(decodeURIComponent(url.match(HEALTH_URL)?.[2] ?? ''));
   for (const [kind, startText, endText, valueText, unitText] of lines) {
     const day = startText.slice(0, 10);
     if (!isDay(day)) continue;
@@ -234,6 +236,7 @@ export function readHealthUrl(url: string): HealthImport {
     health: readings.filter(({ kind, value }) => isHealthValue(kind, value)),
     nights,
     arrived,
+    ...(url.match(HEALTH_URL)?.[1] && { ring: true }),
   };
 }
 

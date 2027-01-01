@@ -220,6 +220,13 @@ test('the newest value of the last week is shown, never an older one', () => {
   assert.equal(latestWith({ '2026-12-20': { hrvMs: 40 } }, 'hrvMs', '2026-12-30'), null);
 });
 
+test('a link says whether the ring shortcut sent it', () => {
+  assert.equal(readHealthUrl(link()).ring, undefined);
+  const fromRing = link().replace('?d=', '?from=ring&d=');
+  assert.ok(isHealthUrl(fromRing));
+  assert.equal(readHealthUrl(fromRing).ring, true);
+});
+
 test('other links are not Health links', () => {
   assert.ok(isHealthUrl(link()));
   assert.equal(isHealthUrl('beastmode://settings'), false);

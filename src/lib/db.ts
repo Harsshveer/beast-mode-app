@@ -334,10 +334,14 @@ export type SyncState = {
   auto: boolean;
   last: number | null;
   tried: number | null;
+  // The ring shortcut: when it last came back, when it last started by itself, and how often on that day.
+  ring: number | null;
+  ringTried: number | null;
+  ringTries: number;
   // For each kind the shortcut asked for: how many values came the last time, and when.
   arrived: Record<string, [count: number, at: number]>;
 };
-export type SyncChange = Partial<Record<'auto' | 'last' | 'tried', number>>;
+export type SyncChange = Partial<Record<'auto' | 'last' | 'tried' | 'ring' | 'ringTried' | 'ringTries', number>>;
 
 // Auto sync starts by itself after the first sync that worked, unless it was switched off.
 export function loadSync(db: Db): SyncState {
@@ -353,6 +357,9 @@ export function loadSync(db: Db): SyncState {
     auto: (saved('auto') ?? (last === null ? 0 : 1)) === 1,
     last,
     tried: saved('tried'),
+    ring: saved('ring'),
+    ringTried: saved('ringTried'),
+    ringTries: saved('ringTries') ?? 0,
     arrived: loadArrived(db),
   };
 }

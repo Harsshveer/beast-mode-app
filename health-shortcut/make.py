@@ -1,6 +1,11 @@
-"""Builds the unsigned "Ascend Sync" shortcut: python health-shortcut/make.py OUTPUT
+"""Builds the unsigned shortcuts: python health-shortcut/make.py OUTPUT [ring]
 
-The shortcut runs on the iPhone. It reads Apple Health and opens beastmode://health?d=... with the numbers.
+"Ascend Sync" only reads. With "ring" it is "Ascend Ring", which first opens Gabit and waits: Gabit writes to Apple
+Health only while it is open. Seen on the iPhone: everything was written within 2 seconds of opening it. The rest of
+the wait is for the ring to hand over its night.
+
+The shortcut runs on the iPhone. It reads Apple Health and opens beastmode://health?d=... with the numbers
+(health?from=ring&d=... from Ascend Ring).
 src/lib/health.ts reads them. It holds no personal data, and the numbers go straight to the app, never over the internet.
 
 A kind that Apple Health has never had a value for shows an alert, and that alert ends the whole shortcut before
@@ -18,6 +23,9 @@ import sys
 import uuid
 
 DAYS = 7
+RING = sys.argv[2:] == ["ring"]
+RING_APP = {"BundleIdentifier": "com.gabitrn", "Name": "Gabit", "TeamIdentifier": "8CUXCKBJ55"}
+RING_SECONDS = 20
 # Label in the Find Health Samples list, and the kind the app knows.
 # Grouped by day, Health gives its own total, so an iPhone, a ring and a watch are never counted twice.
 # Only for things that add up: Shortcuts would also add up heart rates. Empty days are filled with 0, which the app skips.
@@ -126,11 +134,14 @@ def send(*results):
         parts += [result, "\n"]
     body = add("gettext", WFTextActionText=text(*parts))
     encoded = add("urlencode", WFEncodeMode="Encode", WFInput=text(body))
-    link = add("url", WFURLActionURL=text("beastmode://health?d=", encoded))
+    link = add("url", WFURLActionURL=text("beastmode://health?from=ring&d=" if RING else "beastmode://health?d=", encoded))
     add("openurl", WFInput=value(link))
 
 
 def build():
+    if RING:
+        add("openapp", WFAppIdentifier=RING_APP["BundleIdentifier"], WFSelectedApp=RING_APP)
+        add("delay", WFDelayTime=RING_SECONDS)
     totals = [lines(label, kind, by_day=True) for label, kind in DAILY]
     sleep = columns("Sleep", "sleep", ends=True)
     # The newest values of the last two days, enough for one whole night.

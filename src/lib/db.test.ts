@@ -267,15 +267,24 @@ test('a measured value is replaced by the newest one, a total never goes down', 
   assert.deepEqual({ ...loadData(db).health[TODAY] }, { heartRate: 70, activeKcal: 300 });
 });
 
+const NEVER = { last: null, tried: null, ring: null, ringTried: null, ringTries: 0, arrived: {} };
+
+test('the ring tries are remembered', () => {
+  const { db } = open();
+  migrate(db);
+  saveSync(db, { ring: 1000, ringTried: 2000, ringTries: 2 });
+  assert.deepEqual(loadSync(db), { ...NEVER, auto: false, ring: 1000, ringTried: 2000, ringTries: 2 });
+});
+
 test('auto sync starts after the first sync, and stays off when switched off', () => {
   const { db } = open();
   migrate(db);
-  assert.deepEqual(loadSync(db), { auto: false, last: null, tried: null, arrived: {} });
+  assert.deepEqual(loadSync(db), { ...NEVER, auto: false });
   saveSync(db, { last: 1000 });
   assert.equal(loadSync(db).auto, true);
   saveSync(db, { auto: 0 });
   saveSync(db, { last: 2000, tried: 1500 });
-  assert.deepEqual(loadSync(db), { auto: false, last: 2000, tried: 1500, arrived: {} });
+  assert.deepEqual(loadSync(db), { ...NEVER, auto: false, last: 2000, tried: 1500 });
 });
 
 test('drinks tick water at the goal, and undo takes back only the last one', () => {
